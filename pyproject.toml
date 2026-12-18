@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fork-updater"
+version = "0.1.0"
+description = "Public fork discovery and guarded fast-forward sync with private opt-in"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6.0,<7"]
+
+[project.scripts]
+fork-updater = "fork_updater.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

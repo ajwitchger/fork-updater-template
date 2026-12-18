@@ -1,0 +1,104 @@
+name: Check setup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Private App credentials must never be used by a feature-branch dispatch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Record which App credentials exist
+        # Only true/false is recorded; no secret value is ever exposed.
+        env:
+          HAS_CLIENT_ID: ${{ vars.FORK_SYNC_APP_CLIENT_ID != '' }}
+          HAS_PRIVATE_KEY: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY != '' }}
+          HAS_UPDATE_CLIENT_ID: ${{ vars.UPDATE_APP_CLIENT_ID != '' }}
+          HAS_UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_APP_PRIVATE_KEY != '' }}
+        run: |
+          echo "HAS_CLIENT_ID=$HAS_CLIENT_ID" >> "$GITHUB_ENV"
+          echo "HAS_PRIVATE_KEY=$HAS_PRIVATE_KEY" >> "$GITHUB_ENV"
+          if [ "$HAS_UPDATE_CLIENT_ID" = true ] && [ "$HAS_UPDATE_PRIVATE_KEY" = true ]; then
+            update_app=both
+          elif [ "$HAS_UPDATE_CLIENT_ID" = true ] || [ "$HAS_UPDATE_PRIVATE_KEY" = true ]; then
+            update_app=partial
+          else
+            update_app=none
+          fi
+          echo "UPDATE_APP=$update_app" >> "$GITHUB_ENV"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Create read-only App token
+        id: read
+        if: env.HAS_CLIENT_ID == 'true' && env.HAS_PRIVATE_KEY == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+      - name: Probe the permissions the update workflow needs
+        # Proves the token can be minted. Its token is never used: no later
+        # step reads steps.probe outputs, only the step outcome.
+        id: probe
+        if: env.HAS_CLIENT_ID == 'true' && env.HAS_PRIVATE_KEY == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-administration: read
+      - name: Probe the update permissions with the separate update App
+        # Proves the token can be minted. Its token is never used: no later
+        # step reads steps.update_probe_app outputs, only the step outcome.
+        id: update_probe_app
+        if: env.UPDATE_APP == 'both'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.UPDATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.UPDATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+          permission-pull-requests: write
+      - name: Probe the update permissions with the main App
+        # Same probe with the main App; only runs when no separate update App
+        # is configured. The token is never used, only the step outcome.
+        id: update_probe_main
+        if: env.UPDATE_APP != 'both' && env.HAS_CLIENT_ID == 'true' && env.HAS_PRIVATE_KEY == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+          permission-pull-requests: write
+      - name: Check setup
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_APP_TOKEN: ${{ steps.read.outputs.token }}
+          PROBE_OK: ${{ steps.probe.outcome }}
+          UPDATE_PROBE_OK: ${{ steps.update_probe_app.outcome == 'success' && 'success' || steps.update_probe_main.outcome }}
+          UPDATE_APP: ${{ env.UPDATE_APP }}
+        run: uv run --locked python -m fork_updater.setup_check

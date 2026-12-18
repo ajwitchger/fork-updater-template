@@ -1,0 +1,103 @@
+name: Fork control panel
+
+# Applies the owner's ticks in the bot-created "Fork control panel" issue to
+# repositories.yml. Uses only GITHUB_TOKEN; never the App credentials.
+on:
+  issues:
+    types: [edited]
+
+permissions: {}
+
+jobs:
+  apply:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event.issue.user.login == 'github-actions[bot]' &&
+      github.event.sender.login == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'fork-control-panel')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    concurrency:
+      group: fork-updater-inventory-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - name: Install Python and dependencies
+        run: |
+          uv python install
+          uv sync --locked
+      - name: Check instance repository visibility
+        id: visibility
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uv run --locked python -m fork_updater.instance
+      - name: Read the panel
+        # Read the current body, not the event payload: rapid ticks may have
+        # dropped earlier edited runs, and this run must apply all of them.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: gh issue view "$ISSUE" --json body --jq .body > "$RUNNER_TEMP/edited.md"
+      - name: Apply panel changes
+        id: apply
+        env:
+          INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+        run: |
+          flags=()
+          if [ "$INSTANCE_PRIVATE" != "true" ]; then flags+=(--instance-public); fi
+          set +e
+          uv run --locked python -m fork_updater.panel apply "${flags[@]}" \
+            --body "$RUNNER_TEMP/edited.md" --config repositories.yml \
+            --inventory fork-inventory.json --comment-out "$RUNNER_TEMP/comment.md"
+          code=$?
+          set -e
+          # 3 is an invalid edit: nothing changes, the comment explains why.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then exit "$code"; fi
+      - name: Commit policy change
+        run: |
+          if git diff --quiet -- repositories.yml; then
+            echo "No policy change"
+            exit 0
+          fi
+          base=$(git rev-parse HEAD)
+          # If the change cannot land, restore the old policy so the refresh
+          # renders what is really on main, and drop the confirmation comment.
+          not_saved() {
+            git reset --hard "$base"
+            rm -f "$RUNNER_TEMP/comment.md"
+            echo "::error::Could not save the panel change to main; nothing was applied."
+            exit 1
+          }
+          git add -- repositories.yml
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "chore: apply fork control panel changes" || not_saved
+          git push origin HEAD:main || not_saved
+      - name: Refresh the panel
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+          PANEL_ISSUE: ${{ github.event.issue.number }}
+          # Skip the overwrite if the owner edited the panel during this run.
+          PANEL_EXPECTED_BODY: ${{ runner.temp }}/edited.md
+        run: scripts/publish-panel.sh
+      - name: Confirm in a comment
+        # hashFiles cannot see RUNNER_TEMP, so check the comment file in bash.
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          if [ -s "$RUNNER_TEMP/comment.md" ]; then
+            gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/comment.md"
+          fi

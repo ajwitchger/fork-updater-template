@@ -1,0 +1,110 @@
+name: Update from template
+
+on:
+  workflow_dispatch:
+    inputs:
+      template:
+        description: Template repository (owner/name). Leave empty to use the template this repository was created from.
+        type: string
+        default: ""
+      merge_base:
+        description: Optional template commit your copy started from. Only needed if the run summary says the starting point wasn't found.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-updater-template-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    # Private App credentials must never be used by a feature-branch dispatch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Full history is required to find the merge base. The checkout must
+      # stay on main: the module creates the local template-update branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Prepare the template merge
+        id: prepare
+        # Inputs reach the script only through env, never through ${{ }} in run.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEMPLATE: ${{ inputs.template }}
+          MERGE_BASE: ${{ inputs.merge_base }}
+        run: |
+          set -euo pipefail
+          uv run --locked python -m fork_updater.template_update \
+            --template "$TEMPLATE" --merge-base "$MERGE_BASE"
+      - name: Choose the App credentials
+        id: creds
+        if: steps.prepare.outputs.result == 'ready'
+        # Only true/false is recorded; no secret value is ever exposed.
+        env:
+          HAS_UPDATE_CLIENT_ID: ${{ vars.UPDATE_APP_CLIENT_ID != '' }}
+          HAS_UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_APP_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_UPDATE_CLIENT_ID" = "true" ] && [ "$HAS_UPDATE_PRIVATE_KEY" = "true" ]; then
+            echo "use_update_app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_update_app=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create update App token (update-only App)
+        id: update_app
+        if: steps.prepare.outputs.result == 'ready' && steps.creds.outputs.use_update_app == 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.UPDATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.UPDATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+          permission-pull-requests: write
+      - name: Create update App token (main App)
+        id: main_app
+        if: steps.prepare.outputs.result == 'ready' && steps.creds.outputs.use_update_app != 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+          permission-pull-requests: write
+      - name: Push template-update and open the pull request
+        id: publish
+        if: steps.prepare.outputs.result == 'ready'
+        env:
+          GH_TOKEN: ${{ steps.update_app.outputs.token || steps.main_app.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push --force origin refs/heads/template-update:refs/heads/template-update
+          number="$(gh pr list --head template-update --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --body-file template-update-pr.md
+            url="$(gh pr view "$number" --json url --jq .url)"
+          else
+            url="$(gh pr create --base main --head template-update --title "Update from template" --body-file template-update-pr.md)"
+          fi
+          echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"

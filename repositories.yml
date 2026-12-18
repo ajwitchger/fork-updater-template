@@ -1,0 +1,9 @@
+# Fork policies for this copy. Every fork starts as monitor-only.
+# Easiest way to change them: tick boxes in the pinned "Fork control panel"
+# issue (see docs/SETUP.md). You can also edit this file by hand:
+# policies are monitor, auto-sync, or ignore; private forks also need
+# private: true before they can auto-sync.
+defaults:
+  policy: monitor
+
+repositories: {}

@@ -1,0 +1,724 @@
+from contextlib import redirect_stdout
+import json
+from io import BytesIO, StringIO
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from fork_updater.config import ConfigError, RepoPolicy, load_config
+from fork_updater.github import (CompareUnavailable, GitHub, GitHubError,
+                                 GitHubNotFound, NoCommonAncestor, RateLimited)
+from fork_updater.main import inspect, main, run, sync_targets
+from fixtures import OWNER
+from fork_updater.sync import SyncBlocked
+
+
+FORK = {
+    "full_name": "example-user/example-fork", "fork": True,
+    "default_branch": "master", "archived": False, "private": False,
+    "owner": {"login": "example-user"},
+    "parent": {"full_name": "geerlingguy/example-fork",
+               "default_branch": "master"},
+}
+
+
+class FakeAPI:
+    def __init__(self, *, limited=False, compare_error=None, repo=None, public=None,
+                 private=None, private_limited=False):
+        self.calls = []
+        self.limited = limited
+        self.compare_error = compare_error
+        self.repo = repo if repo is not None else FORK
+        self.public = public if public is not None else [
+            {"full_name": FORK["full_name"], "private": False}
+        ]
+        self.private = private if private is not None else []
+        self.private_limited = private_limited
+
+    def public_forks(self, owner):
+        self.calls.append("list")
+        yield from self.public
+        if self.limited:
+            raise RateLimited("rate limit")
+
+    def private_forks(self, owner):
+        self.calls.append("private_list")
+        yield from self.private
+        if self.private_limited:
+            raise RateLimited("private rate limit")
+
+    def repository(self, full_name):
+        self.calls.append("repository")
+        return self.repo
+
+    def compare(self, *args):
+        self.calls.append("compare")
+        if self.compare_error:
+            raise self.compare_error
+        return {"status": "behind", "ahead_by": 0, "behind_by": 2}
+
+
+class MonitorTests(unittest.TestCase):
+    def test_screenshot_reproduced_without_sync(self):
+        api = FakeAPI()
+        result = inspect(FORK["full_name"], RepoPolicy(), api)
+        self.assertEqual(result["behind_by"], 2)
+        self.assertEqual(result["status"], "behind")
+        self.assertEqual(api.calls, ["repository", "compare"])
+
+    def test_allowlisted_but_no_apply_flag_is_dry_run(self):
+        api = FakeAPI()
+        result = inspect(FORK["full_name"], RepoPolicy("auto-sync"), api)
+        self.assertEqual(result["sync"], "dry-run")
+        self.assertEqual(api.calls, ["repository", "compare"])
+
+    def test_ignored_repo_never_calls_api(self):
+        api = FakeAPI()
+        result = inspect(FORK["full_name"], RepoPolicy("ignore"), api)
+        self.assertEqual(result["status"], "ignored")
+        self.assertEqual(api.calls, [])
+
+    def test_apply_without_app_token_is_blocked(self):
+        result = inspect(FORK["full_name"], RepoPolicy("auto-sync"),
+                         FakeAPI(), apply_sync=True)
+        self.assertEqual(result["status"], "blocked")
+
+    def test_unrelated_fork_is_informational_in_monitor_mode(self):
+        api = FakeAPI(compare_error=NoCommonAncestor("no common ancestor"))
+        result = inspect(FORK["full_name"], RepoPolicy(), api)
+        self.assertEqual(result["status"], "unrelated")
+        self.assertEqual(result["upstream"], "geerlingguy/example-fork")
+        self.assertEqual(result["fork_branch"], "master")
+        self.assertNotIn("ahead_by", result)
+        self.assertEqual(api.calls, ["repository", "compare"])
+
+    def test_unrelated_fork_blocks_auto_sync_before_any_write(self):
+        api = FakeAPI(compare_error=NoCommonAncestor("no common ancestor"))
+        app_api = FakeAPI()
+        result = inspect(FORK["full_name"], RepoPolicy("auto-sync"),
+                         api, apply_sync=True, app_api=app_api, app_token="fake")
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("common ancestor", result["reason"])
+        self.assertEqual(app_api.calls, [])
+
+    def test_unrelated_monitor_does_not_fail_daily_run(self):
+        api = FakeAPI(compare_error=NoCommonAncestor("no common ancestor"))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertIsNone(report["halted"])
+        self.assertEqual(report["repositories"][0]["status"], "unrelated")
+
+    def test_report_owner_is_resolved_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            run(config, owner=OWNER, public_api=FakeAPI(), output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(report["owner"], "example-user")
+
+    def test_cli_without_owner_exits_2(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories: {}\n")
+            for flags in (["--check-config"], []):
+                with self.subTest(flags=flags), \
+                        patch.dict(os.environ, {}, clear=True), \
+                        patch("sys.stderr", new_callable=StringIO) as err:
+                    code = main(["--config", str(config), *flags])
+                self.assertEqual(code, 2)
+                self.assertIn("cannot determine owner", err.getvalue())
+
+    def test_cli_owner_from_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories:\n"
+                              "  Example-User/one:\n    policy: ignore\n")
+            buffer = StringIO()
+            with patch.dict(os.environ, {"GITHUB_REPOSITORY_OWNER": "EXAMPLE-USER"},
+                            clear=True), redirect_stdout(buffer):
+                code = main(["--config", str(config), "--check-config"])
+        self.assertEqual(code, 0)
+
+    def test_compare_404_only_classifies_no_common_ancestor(self):
+        def http_error(message):
+            body = json.dumps({"message": message}).encode("utf-8")
+            return HTTPError("https://api.github.com/compare", 404, "Not Found",
+                             {}, BytesIO(body))
+
+        with patch("fork_updater.github.urlopen",
+                   side_effect=http_error("No common ancestor between upstream:master and fork:main.")):
+            with self.assertRaises(NoCommonAncestor):
+                GitHub().compare("upstream/repo", "master", "fork", "main")
+
+        with patch("fork_updater.github.urlopen", side_effect=http_error("Not Found")):
+            with self.assertRaises(CompareUnavailable):
+                GitHub().compare("upstream/repo", "master", "fork", "main")
+            with self.assertRaises(GitHubNotFound):
+                GitHub().repository("upstream/repo")
+
+    def test_app_scope_cli_discovers_public_and_explicit_private_only(self):
+        api = FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/secret:\n    policy: auto-sync\n    private: true\n"
+                              "  example-user/other-private:\n    policy: monitor\n    private: true\n"
+                              "  example-user/not-discovered:\n    policy: auto-sync\n")
+            buffer = StringIO()
+            with patch("fork_updater.main.GitHub", return_value=api), redirect_stdout(buffer):
+                code = main(["--config", str(config), "--list-auto-sync-repositories",
+                             "--owner", OWNER])
+        self.assertEqual(code, 0)
+        self.assertEqual(buffer.getvalue(), "example-fork,secret\n")
+        self.assertEqual(api.calls, ["list"])
+
+    def test_sync_preview_discovers_unlisted_public_forks(self):
+        api = FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["repositories"][0]["sync"], "dry-run")
+        self.assertEqual(api.calls, ["list", "repository", "compare"])
+
+    def test_public_monitor_override_is_not_selected_for_sync(self):
+        api = FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/example-fork:\n    policy: monitor\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["repositories"], [])
+        self.assertEqual(api.calls, ["list"])
+
+    def test_apply_requires_sync_only_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories: {}\n")
+            with self.assertRaises(ConfigError):
+                run(config, owner=OWNER, apply_sync=True, output=Path(directory) / "report.json")
+
+    def test_sync_refusal_is_reported_blocked(self):
+        api = FakeAPI()
+        with patch("fork_updater.main.fast_forward",
+                   side_effect=SyncBlocked("non-fast-forward")):
+            record = inspect(FORK["full_name"], RepoPolicy("auto-sync"),
+                             api, app_api=api, app_token="fake", apply_sync=True)
+        self.assertEqual(record["status"], "blocked")
+        self.assertIn("non-fast-forward", record["reason"])
+
+    def test_private_allowlist_requires_app_without_access_attempt(self):
+        api = FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories:\n"
+                              "  example-user/secret:\n    policy: auto-sync\n    private: true\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertEqual(report["repositories"][0]["status"], "blocked")
+        self.assertEqual(api.calls, ["list"])
+
+    def test_sync_only_rate_limit_stops_without_retry(self):
+        api = FakeAPI(compare_error=RateLimited("rate limit"))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories:\n"
+                              "  example-user/example-fork:\n    policy: auto-sync\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertIsNotNone(report["halted"])
+        self.assertEqual(len(report["repositories"]), 1)
+        self.assertEqual(api.calls, ["list", "repository", "compare"])
+
+    def test_same_sync_blocker_applies_to_public_and_private_targets(self):
+        public_api = FakeAPI()
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/secret:\n    policy: auto-sync\n    private: true\n")
+            output = Path(directory) / "report.json"
+            with patch("fork_updater.main.fast_forward",
+                       side_effect=SyncBlocked("unsafe workflow update")):
+                code = run(config, owner=OWNER, public_api=public_api, app_api=app_api,
+                           app_token="fake", only_auto_sync=True,
+                           apply_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertEqual([item["status"] for item in report["repositories"]],
+                         ["blocked", "blocked"])
+        self.assertTrue(all("unsafe workflow" in item["reason"]
+                            for item in report["repositories"]))
+        self.assertEqual(app_api.calls, ["repository", "compare"])
+
+    def test_configured_private_target_that_is_public_blocks_per_repo(self):
+        public_api = FakeAPI()
+        app_api = FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/example-fork:\n"
+                              "    policy: auto-sync\n    private: true\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=public_api, app_api=app_api,
+                       app_token="fake", only_auto_sync=True,
+                       apply_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertEqual(report["repositories"][0]["status"], "blocked")
+        self.assertIn("now public", report["repositories"][0]["reason"])
+        self.assertEqual(public_api.calls, ["list"])
+        self.assertEqual(app_api.calls, ["repository"])
+
+    def test_fork_that_becomes_private_is_blocked_without_explicit_opt_in(self):
+        api = FakeAPI(repo={**FORK, "private": True})
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, app_api=api, app_token="fake",
+                       only_auto_sync=True, apply_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertEqual(report["repositories"][0]["status"], "blocked")
+        self.assertIn("private: true", report["repositories"][0]["reason"])
+        self.assertEqual(api.calls, ["list", "repository"])
+
+    def test_private_listing_item_is_never_automatically_selected(self):
+        api = FakeAPI(public=[{"full_name": "example-user/secret", "private": True}])
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["repositories"], [])
+        self.assertEqual(api.calls, ["list"])
+
+    def test_discovery_rate_limit_stops_scope_before_token_creation(self):
+        api = FakeAPI(limited=True)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            buffer = StringIO()
+            with patch("fork_updater.main.GitHub", return_value=api), redirect_stdout(buffer):
+                code = main(["--config", str(config), "--list-auto-sync-repositories",
+                             "--owner", OWNER])
+        self.assertEqual(code, 1)
+        self.assertEqual(buffer.getvalue(), "")
+        self.assertEqual(api.calls, ["list"])
+
+    def test_more_than_500_targets_fails_closed(self):
+        public = [{"full_name": f"example-user/fork-{i}", "private": False}
+                  for i in range(501)]
+        api = FakeAPI(public=public)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertIn("500-repository", report["halted"])
+        self.assertEqual(report["repositories"], [])
+        self.assertEqual(api.calls, ["list"])
+
+    def test_private_fork_auto_discovery_is_monitor_only_without_config(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        public_api = FakeAPI()
+        app_api = FakeAPI(repo=private_fork, private=[private_fork])
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            with patch("fork_updater.main.fast_forward") as push:
+                code = run(config, owner=OWNER, public_api=public_api, app_api=app_api,
+                           app_token="read-only", output=output)
+                push.assert_not_called()
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertTrue(report["private_discovery"])
+        by_name = {item["repository"]: item for item in report["repositories"]}
+        self.assertEqual(by_name[FORK["full_name"]]["policy"], "auto-sync")
+        self.assertEqual(by_name[private_fork["full_name"]]["policy"], "monitor")
+        self.assertEqual(by_name[private_fork["full_name"]]["status"], "behind")
+        self.assertNotIn("sync", by_name[private_fork["full_name"]])
+        self.assertEqual(app_api.calls, ["private_list", "repository", "compare"])
+
+    def test_discovered_private_fork_respects_explicit_sync_opt_in(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork, private=[private_fork])
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/secret:\n    policy: auto-sync\n    private: true\n")
+            output = Path(directory) / "report.json"
+            with patch("fork_updater.main.fast_forward") as push:
+                code = run(config, owner=OWNER, public_api=FakeAPI(), app_api=app_api,
+                           app_token="read-only", output=output)
+                push.assert_not_called()
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        private_record = next(item for item in report["repositories"]
+                              if item["repository"] == private_fork["full_name"])
+        self.assertEqual(private_record["policy"], "auto-sync")
+        self.assertEqual(private_record["sync"], "dry-run")
+
+    def test_discovered_private_fork_ignore_override(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork, private=[private_fork])
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/secret:\n    policy: ignore\n    private: true\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=FakeAPI(), app_api=app_api, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        private_record = next(item for item in report["repositories"]
+                              if item["repository"] == "example-user/secret")
+        self.assertEqual(private_record["status"], "ignored")
+        self.assertEqual(app_api.calls, ["private_list"])
+
+    def test_private_repo_with_missing_private_flag_blocks_without_write(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork, private=[private_fork])
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/secret:\n    policy: auto-sync\n")
+            output = Path(directory) / "report.json"
+            with patch("fork_updater.main.fast_forward") as push:
+                code = run(config, owner=OWNER, public_api=FakeAPI(), app_api=app_api,
+                           app_token="read-only", output=output)
+                push.assert_not_called()
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        private_record = next(item for item in report["repositories"]
+                              if item["repository"] == "example-user/secret")
+        self.assertEqual(private_record["status"], "blocked")
+        self.assertEqual(report["review_needed"], 1)
+        self.assertIn("private: true", private_record["reason"])
+        self.assertEqual(app_api.calls, ["private_list"])
+
+    def test_private_discovery_rate_limit_stops_and_preserves_partial_report(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork, private=[private_fork],
+                          private_limited=True)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=FakeAPI(), app_api=app_api,
+                       app_token="read-only", output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertIn("private rate limit", report["halted"])
+        self.assertEqual(len(report["repositories"]), 2)
+        self.assertEqual(app_api.calls, ["private_list", "repository", "compare"])
+
+    def test_guarded_sync_does_not_auto_discover_private_forks(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork, private=[private_fork])
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=FakeAPI(), app_api=app_api,
+                       app_token="write-token", only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["repositories"], [])
+        self.assertFalse(report["private_discovery"])
+        self.assertEqual(app_api.calls, [])
+
+    def test_private_discovery_api_filters_and_paginates(self):
+        first = [{"full_name": f"example-user/private-{i}", "private": True,
+                  "fork": True, "owner": {"login": "example-user"}} for i in range(100)]
+        second = [
+            {"full_name": "example-user/private-100", "private": True,
+             "fork": True, "owner": {"login": "example-user"}},
+            {"full_name": "example-user/original", "private": True,
+             "fork": False, "owner": {"login": "example-user"}},
+            {"full_name": "other/private", "private": True,
+             "fork": True, "owner": {"login": "other"}},
+            {"full_name": "example-user/public", "private": False,
+             "fork": True, "owner": {"login": "example-user"}},
+        ]
+        api = GitHub("read-only-token")
+        with patch.object(api, "get",
+                          side_effect=[{"repositories": first},
+                                       {"repositories": second}]) as fetch:
+            names = [repo["full_name"] for repo in api.private_forks("example-user")]
+        self.assertEqual(len(names), 101)
+        self.assertEqual(names[-1], "example-user/private-100")
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_args_list[0].args[0],
+                         "/installation/repositories?per_page=100&page=1")
+        self.assertEqual(fetch.call_args_list[1].args[0],
+                         "/installation/repositories?per_page=100&page=2")
+
+    def test_private_discovery_requires_app_token_and_valid_response(self):
+        with self.assertRaisesRegex(GitHubError, "App token"):
+            list(GitHub().private_forks("example-user"))
+        api = GitHub("read-only-token")
+        with patch.object(api, "get", return_value={"repositories": None}):
+            with self.assertRaisesRegex(GitHubError, "unexpected"):
+                list(api.private_forks("example-user"))
+
+    def test_readonly_monitor_reports_public_unrelated_without_failing(self):
+        api = FakeAPI(compare_error=NoCommonAncestor("no common ancestor"))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["repositories"][0]["status"], "unrelated")
+        self.assertEqual(report["review_needed"], 1)
+        self.assertIsNone(report["halted"])
+
+    def test_private_comparison_404_is_unavailable_not_fatal_in_monitor(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        public_api = FakeAPI(public=[])
+        app_api = FakeAPI(repo=private_fork, private=[private_fork],
+                          compare_error=CompareUnavailable("upstream comparison unavailable"))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=public_api, app_api=app_api,
+                       app_token="read-only", output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertTrue(report["private_discovery"])
+        self.assertEqual(report["repositories"][0]["policy"], "monitor")
+        self.assertEqual(report["repositories"][0]["status"], "unavailable")
+        self.assertIn("unavailable", report["repositories"][0]["reason"])
+        self.assertEqual(report["review_needed"], 1)
+        self.assertIsNone(report["halted"])
+        self.assertEqual(app_api.calls, ["private_list", "repository", "compare"])
+
+    def test_other_per_repo_errors_warn_without_hiding_them(self):
+        api = FakeAPI(repo={**FORK, "fork": False})
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["repositories"][0]["status"], "error")
+        self.assertEqual(report["review_needed"], 1)
+        self.assertIsNone(report["halted"])
+
+    def test_guarded_preview_fails_closed_on_unavailable_comparison(self):
+        api = FakeAPI(compare_error=CompareUnavailable("upstream unavailable"))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, only_auto_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertEqual(report["repositories"][0]["status"], "blocked")
+        self.assertIn("unavailable", report["repositories"][0]["reason"])
+
+    def test_guarded_apply_does_not_push_when_comparison_is_unavailable(self):
+        api = FakeAPI(compare_error=CompareUnavailable("upstream unavailable"))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            with patch("fork_updater.main.fast_forward") as push:
+                code = run(config, owner=OWNER, public_api=api, app_api=api, app_token="write-token",
+                           only_auto_sync=True, apply_sync=True, output=output)
+                push.assert_not_called()
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertEqual(report["repositories"][0]["status"], "blocked")
+
+    def test_monitor_job_summary_prominently_warns_on_per_repo_issues(self):
+        api = FakeAPI(compare_error=CompareUnavailable("upstream unavailable"))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            summary = Path(directory) / "summary.md"
+            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+                code = run(config, owner=OWNER, public_api=api,
+                           output=Path(directory) / "report.json")
+            content = summary.read_text()
+        self.assertEqual(code, 0)
+        self.assertIn("Review needed", content)
+        self.assertIn("unavailable", content)
+        self.assertIn("no writes were attempted", content)
+
+    def test_rate_limit_stops_all_and_writes_partial_report(self):
+        api = FakeAPI(limited=True)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            code = run(config, owner=OWNER, public_api=api, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 1)
+        self.assertIsNotNone(report["halted"])
+        self.assertEqual(len(report["repositories"]), 1)
+        self.assertEqual(api.calls, ["list", "repository", "compare"])
+
+
+def load_config_text(text):
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "config.yml"
+        path.write_text(text)
+        return load_config(path, owner=OWNER)
+
+
+class PublicInstanceTests(unittest.TestCase):
+    CONFIG = ("defaults:\n  policy: monitor\nrepositories:\n"
+              "  example-user/example-fork:\n    policy: auto-sync\n"
+              "  example-user/secret:\n    policy: auto-sync\n    private: true\n")
+    SECRET = {**FORK, "full_name": "example-user/secret", "private": True}
+
+    def run_case(self, directory, **kwargs):
+        config = Path(directory) / "config.yml"
+        config.write_text(self.CONFIG)
+        output = Path(directory) / "report.json"
+        code = run(config, owner=OWNER, output=output, **kwargs)
+        return code, json.loads(output.read_text())
+
+    def test_public_instance_excludes_private_from_token_scope(self):
+        config = load_config_text(self.CONFIG)
+        targets = sync_targets(config, FakeAPI(), OWNER, instance_public=True)
+        self.assertEqual([name for name, _, _ in targets], ["example-user/example-fork"])
+        targets = sync_targets(config, FakeAPI(), OWNER)
+        self.assertEqual([name for name, _, _ in targets],
+                         ["example-user/example-fork", "example-user/secret"])
+
+    def test_public_instance_blocks_private_auto_sync(self):
+        app_api = FakeAPI(repo=self.SECRET)
+        with tempfile.TemporaryDirectory() as directory:
+            code, report = self.run_case(directory, public_api=FakeAPI(), app_api=app_api,
+                                         app_token="t", only_auto_sync=True,
+                                         instance_public=True)
+        self.assertEqual(code, 1)
+        self.assertIn({"repository": "example-user/secret", "status": "blocked",
+                       "visibility": "private", "reason": "instance repo is public"},
+                      report["repositories"])
+        self.assertEqual(app_api.calls, [])
+
+    def test_public_instance_ignores_app_token_for_discovery(self):
+        app_api = FakeAPI(repo=self.SECRET, private=[self.SECRET])
+        with tempfile.TemporaryDirectory() as directory:
+            code, report = self.run_case(directory, public_api=FakeAPI(), app_api=app_api,
+                                         app_token="t", instance_public=True)
+        self.assertEqual(code, 0)
+        self.assertFalse(report["private_discovery"])
+        self.assertEqual(app_api.calls, [])
+        secret = next(r for r in report["repositories"]
+                      if r["repository"] == "example-user/secret")
+        self.assertEqual(secret["status"], "blocked")
+        self.assertEqual(secret["reason"], "instance repo is public")
+
+    def test_public_instance_private_ignore_stays_ignored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories:\n"
+                              "  example-user/secret:\n    policy: ignore\n    private: true\n")
+            output = Path(directory) / "report.json"
+            run(config, owner=OWNER, output=output, public_api=FakeAPI(public=[]),
+                instance_public=True)
+            report = json.loads(output.read_text())
+        self.assertEqual(report["repositories"],
+                         [{"repository": "example-user/secret", "status": "ignored",
+                           "visibility": "private"}])
+
+    def test_private_instance_unchanged(self):
+        app_api = FakeAPI(repo=self.SECRET)
+        with tempfile.TemporaryDirectory() as directory:
+            code, report = self.run_case(directory, public_api=FakeAPI(), app_api=app_api,
+                                         app_token="t", only_auto_sync=True)
+        self.assertEqual(code, 0)
+        secret = next(r for r in report["repositories"]
+                      if r["repository"] == "example-user/secret")
+        self.assertEqual(secret["sync"], "dry-run")
+
+    def test_list_flag_honors_instance_public(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text(self.CONFIG)
+            buffer = StringIO()
+            with patch("fork_updater.main.GitHub", return_value=FakeAPI()), \
+                    redirect_stdout(buffer):
+                code = main(["--config", str(config), "--list-auto-sync-repositories",
+                             "--owner", OWNER, "--instance-public"])
+        self.assertEqual(code, 0)
+        self.assertEqual(buffer.getvalue(), "example-fork\n")
+
+
+class InstanceRepoTargetTests(unittest.TestCase):
+    """The instance repo may itself be a fork; sync must never target it."""
+    INSTANCE = f"{OWNER}/fork-updater"
+    PUBLIC = [{"full_name": f"{OWNER}/fork-updater", "private": False},
+              {"full_name": f"{OWNER}/other", "private": False}]
+
+    def test_instance_repo_is_never_a_sync_target(self):
+        config = load_config_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+        api = FakeAPI(public=self.PUBLIC)
+        targets = sync_targets(config, api, OWNER,
+                               instance_repository=f"{OWNER}/Fork-Updater")
+        names = [name for name, _, _ in targets]
+        self.assertNotIn(self.INSTANCE, names)
+        self.assertIn(f"{OWNER}/other", names)
+        # Without the exclusion the same config does select it.
+        names = [name for name, _, _ in sync_targets(config, api, OWNER)]
+        self.assertIn(self.INSTANCE, names)
+
+    def test_instance_repo_excluded_from_private_opt_ins(self):
+        config = load_config_text(
+            "defaults:\n  policy: monitor\nrepositories:\n"
+            f"  {self.INSTANCE}:\n    policy: auto-sync\n    private: true\n"
+            f"  {OWNER}/secret:\n    policy: auto-sync\n    private: true\n")
+        targets = sync_targets(config, FakeAPI(public=[]), OWNER,
+                               instance_repository=self.INSTANCE.upper())
+        self.assertEqual([name for name, _, _ in targets], [f"{OWNER}/secret"])
+
+    def test_list_auto_sync_repositories_excludes_instance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            buffer = StringIO()
+            with patch("fork_updater.main.GitHub",
+                       return_value=FakeAPI(public=self.PUBLIC)), \
+                    patch.dict(os.environ, {"GITHUB_REPOSITORY": self.INSTANCE}), \
+                    redirect_stdout(buffer):
+                code = main(["--config", str(config), "--list-auto-sync-repositories",
+                             "--owner", OWNER])
+        self.assertEqual(code, 0)
+        self.assertEqual(buffer.getvalue(), "other\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
