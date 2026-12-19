@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fork_updater import sync
-from fork_updater.sync import SyncBlocked, fast_forward
+from fork_updater.sync import SyncBlocked, SyncHeld, fast_forward
 
 
 FORK = {"full_name": "example-user/fork", "default_branch": "main"}
@@ -77,11 +77,12 @@ class LocalGitSyncTests(unittest.TestCase):
     def upstream_sha(self):
         return self.git("--git-dir", self.upstream, "rev-parse", "refs/heads/master")
 
-    def sync(self, enabled=True):
+    def sync(self, enabled=True, mode="block"):
         urls = {"original/repo": str(self.upstream), "example-user/fork": str(self.fork)}
         api = ActionsAPI(enabled)
         with patch("fork_updater.sync._remote_url", side_effect=urls.__getitem__):
-            result = fast_forward(FORK, PARENT, token="test-token", api=api)
+            result = fast_forward(FORK, PARENT, token="test-token", api=api,
+                                  workflow_changes=mode)
         return result, api
 
     def test_fast_forward_updates_only_fork_default_branch(self):
@@ -112,6 +113,30 @@ class LocalGitSyncTests(unittest.TestCase):
         self.assertEqual(api.checks, 1)
         self.assertEqual(self.fork_sha(), self.upstream_sha())
 
+    def test_review_mode_holds_workflow_change_without_pushing(self):
+        self.update_upstream(".github/workflows/ci.yml")
+        previous = self.fork_sha()
+        for enabled in (True, False):
+            with self.subTest(actions_enabled=enabled):
+                with self.assertRaises(SyncHeld):
+                    self.sync(enabled=enabled, mode="review")
+                self.assertEqual(self.fork_sha(), previous)
+
+    def test_allow_mode_pushes_workflow_change_without_actions_lookup(self):
+        self.update_upstream(".github/workflows/ci.yml")
+        for enabled in (True, False):
+            with self.subTest(actions_enabled=enabled):
+                result, api = self.sync(enabled=enabled, mode="allow")
+                self.assertIn(result, ("synced", "current"))
+                self.assertEqual(api.checks, 0)
+                self.assertEqual(self.fork_sha(), self.upstream_sha())
+
+    def test_review_mode_still_syncs_non_workflow_change(self):
+        self.update_upstream()
+        result, _ = self.sync(mode="review")
+        self.assertEqual(result, "synced")
+        self.assertEqual(self.fork_sha(), self.upstream_sha())
+
     def test_competing_fork_push_rejects_stale_update(self):
         work = self.fork_worktree()
         self.update_upstream()
@@ -129,10 +154,26 @@ class LocalGitSyncTests(unittest.TestCase):
 
         with patch("fork_updater.sync._remote_url", side_effect=urls.__getitem__), \
              patch("fork_updater.sync._git", side_effect=race):
-            with self.assertRaisesRegex(SyncBlocked, "git push failed"):
+            with self.assertRaisesRegex(
+                    SyncBlocked, r"git push failed \(exit 1\): fork branch moved during sync"):
                 fast_forward(FORK, PARENT, token="test-token", api=ActionsAPI(True))
         self.assertTrue(raced)
         self.assertNotEqual(self.fork_sha(), self.upstream_sha())
+
+    def test_server_side_refusal_is_classified_without_leaking_token(self):
+        hook = self.fork / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\necho 'remote: error: GH006: Protected branch "
+                        "update failed' >&2\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+        self.update_upstream()
+        previous = self.fork_sha()
+        with self.assertRaises(SyncBlocked) as caught:
+            self.sync()
+        message = str(caught.exception)
+        self.assertIn("protected branch refused the push", message)
+        self.assertIn("exit 1", message)
+        self.assertNotIn("test-token", message)
+        self.assertEqual(self.fork_sha(), previous)
 
 
 if __name__ == "__main__":

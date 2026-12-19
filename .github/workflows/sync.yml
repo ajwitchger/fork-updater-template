@@ -7,12 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Preview only, or explicitly apply fast-forward syncs"
+        description: "Preview only, preview with fetch to predict holds, or explicitly apply fast-forward syncs"
         type: choice
         required: true
         default: preview
         options:
           - preview
+          - preview-fetch
           - apply
 
 permissions:
@@ -50,14 +51,24 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+          EVENT_NAME: ${{ github.event_name }}
+          MODE: ${{ inputs.mode }}
         run: |
           flags=()
           if [ "$INSTANCE_PRIVATE" != "true" ]; then flags+=(--instance-public); fi
           names="$(uv run --locked python -m fork_updater "${flags[@]}" --list-auto-sync-repositories)"
           printf 'repositories=%s\n' "$names" >> "$GITHUB_OUTPUT"
+          private=""
+          # Only the preview-fetch token step reads this list.
+          if [ "$EVENT_NAME" = workflow_dispatch ] && [ "$MODE" = preview-fetch ]; then
+            private="$(uv run --locked python -m fork_updater "${flags[@]}" --list-auto-sync-repositories --private-only)"
+          fi
+          printf 'private_repositories=%s\n' "$private" >> "$GITHUB_OUTPUT"
       - name: Create short-lived scoped App token
         if: (github.event_name == 'schedule' || inputs.mode == 'apply') && steps.scope.outputs.repositories != ''
         id: app
+        # The code, not the token, enforces the review and block modes.
+        continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
@@ -66,24 +77,64 @@ jobs:
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write
           permission-administration: read
+          permission-workflows: write
+      - name: Create fallback App token without Workflows
+        # The fallback keeps setups whose App lacks Workflows access working.
+        if: steps.app.outcome == 'failure'
+        id: app_fallback
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-administration: read
+      - name: Create read-only App token for private preview fetch
+        # Only private targets need a token to fetch; it never carries write access.
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview-fetch' && steps.scope.outputs.private_repositories != ''
+        id: app_readonly
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.private_repositories }}
+          permission-contents: read
       - name: Preview discovered forks (no write credentials)
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+          INSTANCE_PROBE_FAILED: ${{ steps.visibility.outputs.probe_failed }}
         run: |
           flags=()
           if [ "$INSTANCE_PRIVATE" != "true" ]; then flags+=(--instance-public); fi
+          if [ "$INSTANCE_PROBE_FAILED" = "true" ]; then flags+=(--instance-probe-failed); fi
           uv run --locked python -m fork_updater "${flags[@]}" --only-auto-sync --output reports/sync.json
+      - name: Preview holds by fetching upstream (never pushes)
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview-fetch'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_APP_TOKEN: ${{ steps.app_readonly.outputs.token }}
+          INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+          INSTANCE_PROBE_FAILED: ${{ steps.visibility.outputs.probe_failed }}
+        run: |
+          flags=()
+          if [ "$INSTANCE_PRIVATE" != "true" ]; then flags+=(--instance-public); fi
+          if [ "$INSTANCE_PROBE_FAILED" = "true" ]; then flags+=(--instance-probe-failed); fi
+          uv run --locked python -m fork_updater "${flags[@]}" --only-auto-sync --preview-fetch --output reports/sync.json
       - name: Apply guarded fast-forward sync
         if: github.event_name == 'schedule' || inputs.mode == 'apply'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_APP_TOKEN: ${{ steps.app.outputs.token }}
+          GH_APP_TOKEN: ${{ steps.app.outputs.token || steps.app_fallback.outputs.token }}
           INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+          INSTANCE_PROBE_FAILED: ${{ steps.visibility.outputs.probe_failed }}
         run: |
           flags=()
           if [ "$INSTANCE_PRIVATE" != "true" ]; then flags+=(--instance-public); fi
+          if [ "$INSTANCE_PROBE_FAILED" = "true" ]; then flags+=(--instance-probe-failed); fi
           uv run --locked python -m fork_updater "${flags[@]}" --only-auto-sync --apply-sync --output reports/sync.json
       - name: Preserve machine-readable report
         if: always()

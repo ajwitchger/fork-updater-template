@@ -9,7 +9,8 @@ import sys
 from .config import ConfigError, RepoPolicy, load_config
 from .github import CompareUnavailable, GitHub, GitHubError, NoCommonAncestor, RateLimited
 from .owner import resolve_owner
-from .sync import SyncBlocked, fast_forward
+from .statuses import NEEDS_REVIEW, REVIEW_STATUSES
+from .sync import SyncBlocked, SyncHeld, fast_forward
 
 
 MAX_TOKEN_REPOSITORIES = 500
@@ -61,8 +62,9 @@ def sync_targets(config, public_api, owner, *, instance_public=False,
 
 
 def inspect(full_name, policy, api, *, apply_sync=False, monitor_only=False,
-            app_api=None, app_token=""):
-    item = {"repository": full_name, "policy": policy.policy}
+            app_api=None, app_token="", fetch_only=False):
+    item = {"repository": full_name, "policy": policy.policy,
+            "workflow_changes": policy.workflow_changes}
     if policy.policy == "ignore":
         return {**item, "status": "ignored"}
     try:
@@ -99,15 +101,28 @@ def inspect(full_name, policy, api, *, apply_sync=False, monitor_only=False,
                     "reason": str(exc)}
         item.update(info)
         if info["status"] == "behind" and policy.policy == "auto-sync":
-            if not apply_sync:
+            if fetch_only:
+                # Fetch-only needs no token for public forks and never pushes.
+                result = fast_forward(
+                    fork, parent, token=app_token, api=app_api or api,
+                    workflow_changes=policy.workflow_changes, fetch_only=True)
+                if result == "dry-run":
+                    item["sync"] = "dry-run"
+                else:
+                    item["status"] = result
+            elif not apply_sync:
                 item["sync"] = "dry-run"
             elif not app_token or app_api is None:
                 item.update(status="blocked", reason="GitHub App token not configured")
             else:
-                item["status"] = fast_forward(fork, parent, token=app_token, api=app_api)
+                item["status"] = fast_forward(
+                    fork, parent, token=app_token, api=app_api,
+                    workflow_changes=policy.workflow_changes)
         return item
     except RateLimited:
         raise
+    except SyncHeld as exc:
+        return {**item, "status": NEEDS_REVIEW, "reason": str(exc)[:250]}
     except SyncBlocked as exc:
         return {**item, "status": "blocked", "reason": str(exc)[:250]}
     except (GitHubError, KeyError, TypeError) as exc:
@@ -116,17 +131,27 @@ def inspect(full_name, policy, api, *, apply_sync=False, monitor_only=False,
 
 def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
         output="reports/latest.json", public_api=None, app_api=None, app_token="",
-        instance_public=False, instance_repository=""):
+        instance_public=False, instance_repository="", fetch_only=False,
+        instance_probe_failed=False):
     if apply_sync and not only_auto_sync:
         raise ConfigError("--apply-sync requires --only-auto-sync")
+    if fetch_only and (apply_sync or not only_auto_sync):
+        raise ConfigError("--preview-fetch requires --only-auto-sync and excludes --apply-sync")
     config = load_config(config_path, owner=owner)
     public_api = public_api or GitHub(os.getenv("GITHUB_TOKEN", ""))
     app_api = app_api or (GitHub(app_token) if app_token else None)
+    if instance_probe_failed:
+        # An unreadable visibility is treated as public for every write path.
+        instance_public = True
     if instance_public:
         # A public instance repo must never read or write private forks.
         app_api = None
-    private_blocker = ("instance repo is public" if instance_public
-                       else "private fork requires GitHub App access")
+    if instance_probe_failed:
+        private_blocker = "could not read instance visibility"
+    elif instance_public:
+        private_blocker = "instance repo is public"
+    else:
+        private_blocker = "private fork requires GitHub App access"
     report = {
         "owner": owner,
         "checked_at": datetime.now(timezone.utc).isoformat(),
@@ -135,13 +160,18 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
         "repositories": [],
         "halted": None,
     }
+    if instance_probe_failed and not only_auto_sync:
+        # Without the visibility the inventory is incomplete; keep the prior one.
+        report["halted"] = "could not read instance visibility"
     def append_inspection(name, policy, api, *, private=False):
         try:
             record = inspect(name, policy, api, apply_sync=apply_sync,
                              monitor_only=not only_auto_sync,
-                             app_api=app_api, app_token=app_token)
+                             app_api=app_api, app_token=app_token,
+                             fetch_only=fetch_only)
         except RateLimited as exc:
             report["repositories"].append({"repository": name, "status": "error",
+                                           "workflow_changes": policy.workflow_changes,
                                            "visibility": "private" if private else "public",
                                            "reason": str(exc)})
             raise
@@ -157,6 +187,7 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
                 if is_private and app_api is None:
                     report["repositories"].append({
                         "repository": name, "status": "blocked", "visibility": "private",
+                        "workflow_changes": policy.workflow_changes,
                         "reason": private_blocker})
                     continue
                 append_inspection(name, policy, app_api if is_private else public_api,
@@ -165,6 +196,7 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
                 for name in config.private_auto_sync_repositories():
                     report["repositories"].append({
                         "repository": name, "status": "blocked", "visibility": "private",
+                        "workflow_changes": config.policies[name].workflow_changes,
                         "reason": private_blocker})
         else:
             seen = set()
@@ -187,9 +219,10 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
                         report["repositories"].append({
                             "repository": name, "policy": "monitor",
                             "status": "blocked", "visibility": "private",
+                            "workflow_changes": explicit.workflow_changes,
                             "reason": "private fork override requires private: true"})
                         continue
-                    policy = explicit or RepoPolicy(policy="monitor", private=True)
+                    policy = config.discovered_private_policy(name)
                     append_inspection(name, policy, app_api, private=True)
             # Explicit private entries that are not visible to discovery still
             # produce a result rather than being silently omitted.
@@ -198,25 +231,28 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
                     continue
                 if policy.policy == "ignore":
                     report["repositories"].append({"repository": name, "status": "ignored",
+                                                   "workflow_changes": policy.workflow_changes,
                                                    "visibility": "private"})
                 elif app_api is None:
                     report["repositories"].append({
                         "repository": name, "status": "blocked", "visibility": "private",
+                        "workflow_changes": policy.workflow_changes,
                         "reason": private_blocker})
                 else:
                     append_inspection(name, policy, app_api, private=True)
     except RateLimited as exc:
-        report["halted"] = str(exc)
+        report["halted"] = "; ".join(filter(None, (report["halted"], str(exc))))
     except (ConfigError, GitHubError, KeyError, TypeError) as exc:
-        report["halted"] = f"discovery failed: {exc}"
+        report["halted"] = "; ".join(filter(None, (report["halted"],
+                                                   f"discovery failed: {exc}")))
 
     counts = {}
     for item in report["repositories"]:
         status = item["status"]
         counts[status] = counts.get(status, 0) + 1
-    review_statuses = {"error", "blocked", "unavailable", "unrelated"}
-    review_count = sum(item["status"] in review_statuses
+    review_count = sum(item["status"] in REVIEW_STATUSES
                        for item in report["repositories"])
+    held_count = counts.get(NEEDS_REVIEW, 0)
     report["review_needed"] = review_count
     destination = Path(output)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -227,6 +263,9 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
     print(summary)
     if not only_auto_sync and review_count:
         print(f"::warning::{review_count} forks require review; see the report")
+    if only_auto_sync and held_count:
+        print(f"::notice::{held_count} forks held for review: upstream changes "
+              "workflows; see the report")
     if report["halted"]:
         print(report["halted"], file=sys.stderr)
     if os.getenv("GITHUB_STEP_SUMMARY"):
@@ -241,6 +280,11 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
                     f"- **Review needed:** {review_count} forks are unavailable, unrelated, "
                     "blocked, or errored. Inventory completed; no writes were attempted.\n"
                 )
+            elif only_auto_sync and held_count:
+                outcome = ("nothing was pushed to them; other forks synced normally"
+                           if apply_sync else "no writes were attempted")
+                stream.write(f"- **Held for review:** {held_count} forks change "
+                             f"workflows; {outcome}.\n")
             stream.write("\n| Fork | Status | Ahead | Behind | Detail |\n")
             stream.write("|---|---|---:|---:|---|\n")
             for item in report["repositories"]:
@@ -269,10 +313,18 @@ def main(argv=None):
                         help="Explicitly permit guarded writes to eligible forks")
     parser.add_argument("--only-auto-sync", action="store_true",
                         help="Inspect discovered public auto-sync forks plus private opt-ins")
+    parser.add_argument("--preview-fetch", action="store_true",
+                        help="Fetch each behind fork and report holds without pushing")
     parser.add_argument("--instance-public", action="store_true",
                         help="Treat the instance repo as public: never touch private forks")
+    parser.add_argument("--instance-probe-failed", action="store_true",
+                        help="The instance visibility probe failed: treat as public and halt the monitor report")
     parser.add_argument("--list-auto-sync-repositories", action="store_true",
                         help="Print discovered auto-sync target names for scoped GitHub App token")
+    parser.add_argument("--print-sync-allow", action="store_true",
+                        help="Print true when a sync target uses workflow_changes allow, else false")
+    parser.add_argument("--private-only", action="store_true",
+                        help="With --list-auto-sync-repositories, print only private targets")
     args = parser.parse_args(argv)
     try:
         owner = resolve_owner(args.owner)
@@ -286,13 +338,25 @@ def main(argv=None):
             targets = sync_targets(
                 config, api, owner, instance_public=args.instance_public,
                 instance_repository=os.getenv("GITHUB_REPOSITORY", ""))
-            print(",".join(name.split("/", 1)[1] for name, _, _ in targets))
+            print(",".join(name.split("/", 1)[1] for name, _, private in targets
+                           if private or not args.private_only))
+            return 0
+        if args.print_sync_allow:
+            config = load_config(args.config, owner=owner)
+            api = GitHub(os.getenv("GITHUB_TOKEN", ""))
+            targets = sync_targets(
+                config, api, owner, instance_public=args.instance_public,
+                instance_repository=os.getenv("GITHUB_REPOSITORY", ""))
+            print("true" if any(policy.workflow_changes == "allow"
+                                for _, policy, _ in targets) else "false")
             return 0
         return run(args.config, owner=owner, apply_sync=args.apply_sync,
                    only_auto_sync=args.only_auto_sync, output=args.output,
                    app_token=os.getenv("GH_APP_TOKEN", ""),
                    instance_public=args.instance_public,
-                   instance_repository=os.getenv("GITHUB_REPOSITORY", ""))
+                   instance_repository=os.getenv("GITHUB_REPOSITORY", ""),
+                   fetch_only=args.preview_fetch,
+                   instance_probe_failed=args.instance_probe_failed)
     except ConfigError as exc:
         print(f"Configuration invalid: {exc}", file=sys.stderr)
         return 2

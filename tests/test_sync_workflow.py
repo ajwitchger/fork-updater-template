@@ -1,4 +1,5 @@
 """Contracts for scheduled and manual guarded sync workflow activation."""
+import re
 import unittest
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -7,6 +8,10 @@ import yaml
 
 
 WORKFLOW_PATH = Path(__file__).resolve().parents[1] / ".github/workflows/sync.yml"
+
+SYNC_TOKEN = "${{ steps.app.outputs.token || steps.app_fallback.outputs.token }}"
+READONLY_TOKEN = "${{ steps.app_readonly.outputs.token }}"
+
 
 def assert_schedule(case, text, cron):
     """One schedule entry; timezone is optional but must be a real IANA name."""
@@ -91,14 +96,63 @@ class SyncWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(token["with"]["permission-contents"], "write")
         self.assertEqual(token["with"]["permission-administration"], "read")
-        self.assertNotIn("permission-workflows", token["with"])
+        self.assertEqual(token["with"]["permission-workflows"], "write")
+        self.assertEqual(token["id"], "app")
+        self.assertEqual(token["continue-on-error"], "true")
+        fallback = self.steps["Create fallback App token without Workflows"]
+        self.assertEqual(fallback["id"], "app_fallback")
+        self.assertEqual(fallback["if"], "steps.app.outcome == 'failure'")
+        self.assertNotIn("continue-on-error", fallback)
+        self.assertEqual(
+            {k: v for k, v in token["with"].items()
+             if k != "permission-workflows"},
+            fallback["with"],
+        )
+
+    def test_preview_fetch_is_offered_and_never_pushes(self):
+        mode = self.workflow["on"]["workflow_dispatch"]["inputs"]["mode"]
+        self.assertEqual(mode["options"], ["preview", "preview-fetch", "apply"])
+        self.assertEqual(mode["default"], "preview")
+        step = self.steps["Preview holds by fetching upstream (never pushes)"]
+        self.assertIn("inputs.mode == 'preview-fetch'", step["if"])
+        self.assertIn("--only-auto-sync --preview-fetch", step["run"])
+        self.assertNotIn("--apply-sync", step["run"])
+        self.assertNotIn("git push", step["run"])
+        self.assertEqual(step["env"]["GH_APP_TOKEN"], READONLY_TOKEN)
+        self.assertEqual(step["env"]["INSTANCE_PRIVATE"],
+                         "${{ steps.visibility.outputs.private }}")
+        self.assertIn("--instance-public", step["run"])
+
+    def test_preview_fetch_token_is_read_only_and_private_only(self):
+        token = self.steps["Create read-only App token for private preview fetch"]
+        self.assertEqual(token["id"], "app_readonly")
+        self.assertIn("inputs.mode == 'preview-fetch'", token["if"])
+        self.assertIn("steps.scope.outputs.private_repositories != ''", token["if"])
+        self.assertEqual(token["with"]["repositories"],
+                         "${{ steps.scope.outputs.private_repositories }}")
+        permissions = {k: v for k, v in token["with"].items()
+                       if k.startswith("permission-")}
+        self.assertEqual(permissions, {"permission-contents": "read"})
+        self.assertNotIn("continue-on-error", token)
+
+    def test_private_list_is_computed_only_for_preview_fetch(self):
+        discovery = self.steps["Discover public forks and scope App token"]
+        run = discovery["run"]
+        self.assertEqual(discovery["env"]["EVENT_NAME"], "${{ github.event_name }}")
+        self.assertEqual(discovery["env"]["MODE"], "${{ inputs.mode }}")
+        self.assertEqual(run.count("--list-auto-sync-repositories"), 2)
+        self.assertEqual(run.count("--private-only"), 1)
+        self.assertLess(run.index('private=""'), run.index("--private-only"))
+        guard = run.index('"$MODE" = preview-fetch')
+        self.assertLess(guard, run.index("--private-only"))
+        self.assertIn("private_repositories=", run)
 
     def test_scheduled_and_manual_apply_share_guarded_path(self):
         apply = self.steps["Apply guarded fast-forward sync"]
         self.assertIn("github.event_name == 'schedule'", apply["if"])
         self.assertIn("inputs.mode == 'apply'", apply["if"])
         self.assertIn("--only-auto-sync --apply-sync", apply["run"])
-        self.assertEqual(apply["env"]["GH_APP_TOKEN"], "${{ steps.app.outputs.token }}")
+        self.assertEqual(apply["env"]["GH_APP_TOKEN"], SYNC_TOKEN)
 
     def test_sync_checks_visibility_first(self):
         steps = self.job["steps"]
@@ -122,10 +176,24 @@ class SyncWorkflowTests(unittest.TestCase):
                           step["run"], name)
             self.assertIn("--instance-public", step["run"], name)
 
-    def test_tokens_never_request_workflows(self):
-        for step in self.job["steps"]:
-            self.assertNotIn("permission-workflows", step.get("with", {}),
-                             step.get("name"))
+    def test_sync_runs_pass_probe_failure_flag(self):
+        for name in ("Preview discovered forks (no write credentials)",
+                     "Preview holds by fetching upstream (never pushes)",
+                     "Apply guarded fast-forward sync"):
+            step = self.steps[name]
+            self.assertEqual(step["env"]["INSTANCE_PROBE_FAILED"],
+                             "${{ steps.visibility.outputs.probe_failed }}", name)
+            self.assertIn('if [ "$INSTANCE_PROBE_FAILED" = "true" ]',
+                          step["run"], name)
+            self.assertIn("--instance-probe-failed", step["run"], name)
+
+    def test_every_sync_token_reference_uses_fallback_expression(self):
+        text = WORKFLOW_PATH.read_text()
+        refs = re.findall(r"\$\{\{[^}]*\.outputs\.token[^}]*\}\}", text)
+        self.assertTrue(refs)
+        self.assertEqual(set(refs), {SYNC_TOKEN, READONLY_TOKEN})
+        self.assertNotIn("mode", "".join(
+            k for s in self.job["steps"] for k in s.get("outputs", {})))
 
 
 if __name__ == "__main__":

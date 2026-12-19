@@ -48,7 +48,10 @@ class TemplateOverlayTests(unittest.TestCase):
         config = load_config(path, owner=OWNER)
         self.assertEqual(config.default_policy, "monitor")
         self.assertEqual(config.policies, {})
+        self.assertEqual(config.default_workflow_changes, "review")
         text = path.read_text(encoding="utf-8")
+        for token in ("workflow_changes", "review", "allow", "block", "default"):
+            self.assertIn(token, text)
         self.assertIn("control panel", text.lower())
         self.assertIn("docs/SETUP.md", text)
 

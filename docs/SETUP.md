@@ -199,6 +199,32 @@ own. Before you let it, run it once by hand:
    updated. This repository itself is never synced, even if it is a fork; use
    **Update from template** (step 11) for it instead.
 
+### When upstream changes workflow files
+
+Set `workflow_changes` in `repositories.yml`, under `defaults` or on one
+repository, to choose what sync does when upstream changed
+`.github/workflows/`:
+
+- `review` (the default): sync pushes nothing and reports the fork as
+  `needs review`. Sync it yourself, or set `allow` for that fork.
+- `allow`: sync pushes the change. Upstream workflow code may then run on that
+  fork if it has Actions enabled, with that fork's secrets. Use `allow` only
+  for upstreams you trust.
+- `block`: sync pushes the change only when Actions are disabled on the fork.
+  Otherwise the fork is reported as blocked.
+
+The sync token asks for Workflows: write first and falls back to a token
+without it when the App lacks that permission. The code, not the token,
+enforces `review` and `block`. Only `allow` needs the App to have Workflows:
+write to push. An App set up from this guide already has it. A stricter setup
+(an App without Workflows) keeps working in `review` and `block`. A refused
+`allow` push is reported as "App lacks Workflows: write". Administration: read
+stays because `block` needs it to see whether Actions are enabled.
+
+A **preview-fetch** run fetches upstream and never pushes. In `block` mode it
+can predict a dry run where a real run would be blocked, because it skips the
+Actions check.
+
 ## 11. Update from the template
 
 When the template improves, pull the changes into your copy:
@@ -216,12 +242,15 @@ When the template improves, pull the changes into your copy:
    `assets/fork-overview.svg`, and `assets/fork-inventory.svg`, even when the
    template changed them.
 4. "Already up to date" means there is nothing to do.
-5. Running it again replaces the `template-update` branch, so don't commit your
+5. Editing the README in your copy can conflict with an update that changes
+   the same lines. Keep your changes to the README small, or resolve them in
+   the pull request.
+6. Running it again replaces the `template-update` branch, so don't commit your
    own fixes to it. A run that ends "already up to date" or with conflicts
    leaves any earlier `template-update` pull request open; close it yourself
    if you don't want it.
-6. If it stops with conflicts, follow [the recipe below](#update-from-the-template-by-hand).
-7. The run summary prints the **merge base** it used and how it found it
+7. If it stops with conflicts, follow [the recipe below](#update-from-the-template-by-hand).
+8. The run summary prints the **merge base** it used and how it found it
    (`history`, `copied-from`, `input`, or none). You only need the
    **merge_base** input when the summary says the starting point wasn't found,
    or after a squash or rebase merge (see Troubleshooting).
@@ -283,7 +312,8 @@ stop, open the **Actions** tab and re-enable the workflows.
 
 ## Troubleshooting
 
-Each row is one line of the Check setup summary.
+The first table has one row for each line of the Check setup summary. The
+second has one row for each result sync can report.
 
 | Check | What it means | Fix |
 |---|---|---|
@@ -298,6 +328,7 @@ Each row is one line of the Check setup summary.
 | Panel change not applied | The edit wasn't made by the repository owner, the run hadn't finished yet, or an error comment says why. | Read the comment on the panel issue. Tick again on the refreshed panel, after any run in progress finishes. |
 | Panel not pinned | GitHub pinning is best-effort and can fail. | Nothing is wrong. Use the `fork-control-panel` label filter in Issues, or pin the issue by hand. |
 | Update permissions | The App (or the separate update App) can't get Workflows and Pull requests permissions on this repository. If only one of `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY` is set, that is reported too. | In the App's settings under Permissions, set Workflows: read & write and Pull requests: read & write. If you set the App up before these were added, open the App's installation page and accept the new permissions; until you do, the old ones stay in effect. For a partly set update App, set both the variable and the secret, or remove both. |
+| Workflow sync permission | `workflow_changes` is `allow` for a fork, but the App can't get Workflows: write. | In the App's settings under Permissions, set Workflows: read & write, then accept the new permissions on the installation page. Or set `workflow_changes` to `review` or `block`. |
 | Update from template stopped: conflicts | The template and your copy changed the same lines. Nothing was pushed. | Follow [Update from the template by hand](#update-from-the-template-by-hand). |
 | Update from template reports conflicts in files you never changed | You squash- or rebase-merged an earlier update pull request. The template commit it merged is no longer in your history, so the next run can't tell where it left off. | Run the workflow again with the **merge_base** input set to the template commit you last merged. The earlier pull request's description shows it as "Template commit", and the run summary prints the merge base it used. Merge future update pull requests with **Create a merge commit**. |
 | Update from template: not created from a template | This repository wasn't created from a template, so GitHub has no template to read. | Run the workflow again and set the **template** input to `owner/name` of the template. |
@@ -306,3 +337,15 @@ Each row is one line of the Check setup summary.
 If "App token (read)" and "App permissions" show "skipped: missing
 credentials", fix "App client ID variable" and "App private key secret" first.
 The rest follow.
+
+### Sync results
+
+| Result | What it means | Fix |
+|---|---|---|
+| `needs review` | Upstream changed `.github/workflows/` and `workflow_changes` is `review`, so nothing was pushed. | Sync the fork yourself, or set `workflow_changes` to `allow` for it (see step 10). |
+| `workflow update refused` | The push was refused without the Workflows permission. App lacks Workflows: write. | Give the App Workflows: write, or set `workflow_changes` to `review` or `block`. |
+| `protected branch refused the push` (GH006) | Branch protection on the fork rejected the push. | Let the App bypass branch protection on the fork, or sync it manually. |
+| `fork branch moved during sync` (fetch first, non-fast-forward) | The fork changed while sync ran. | Re-run later. Sync never force-pushes. |
+| `authentication failed` | Git couldn't sign in to the fork. | Check the App is installed on this fork with Contents: write. |
+| `repository not found` | The fork or upstream isn't visible to the App. | Check the repository exists and the App is installed on it. |
+| `git push failed (exit N)` with no reason | An error sync doesn't recognize. | Re-run later. If it persists, sync the fork manually. |

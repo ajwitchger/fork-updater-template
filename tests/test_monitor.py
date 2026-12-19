@@ -11,9 +11,11 @@ from urllib.error import HTTPError
 from fork_updater.config import ConfigError, RepoPolicy, load_config
 from fork_updater.github import (CompareUnavailable, GitHub, GitHubError,
                                  GitHubNotFound, NoCommonAncestor, RateLimited)
+from fork_updater.dashboard import empty_inventory, merge_inventory
 from fork_updater.main import inspect, main, run, sync_targets
 from fixtures import OWNER
-from fork_updater.sync import SyncBlocked
+from fork_updater.statuses import NEEDS_REVIEW, REVIEW_STATUSES
+from fork_updater.sync import SyncBlocked, SyncHeld
 
 
 FORK = {
@@ -221,6 +223,229 @@ class MonitorTests(unittest.TestCase):
                              api, app_api=api, app_token="fake", apply_sync=True)
         self.assertEqual(record["status"], "blocked")
         self.assertIn("non-fast-forward", record["reason"])
+
+    def test_held_fork_is_reported_needs_review_not_blocked(self):
+        api = FakeAPI()
+        with patch("fork_updater.main.fast_forward",
+                   side_effect=SyncHeld("fork held for review: workflows changed")):
+            record = inspect(FORK["full_name"], RepoPolicy("auto-sync"),
+                             api, app_api=api, app_token="fake", apply_sync=True)
+        self.assertEqual(record["status"], NEEDS_REVIEW)
+        self.assertEqual(record["status"], "needs-review")
+        self.assertIn("held", record["reason"])
+
+    def test_inspect_passes_the_fork_workflow_mode_to_sync(self):
+        api = FakeAPI()
+        for mode in ("review", "allow", "block"):
+            with self.subTest(mode=mode), \
+                 patch("fork_updater.main.fast_forward", return_value="synced") as push:
+                inspect(FORK["full_name"],
+                        RepoPolicy("auto-sync", workflow_changes=mode),
+                        api, app_api=api, app_token="fake", apply_sync=True)
+            self.assertEqual(push.call_args.kwargs["workflow_changes"], mode)
+
+    def test_every_record_carries_the_resolved_workflow_mode(self):
+        api = FakeAPI()
+        for mode in ("review", "allow", "block"):
+            policy = RepoPolicy("auto-sync", workflow_changes=mode)
+            outcomes = (
+                ("synced", None), ("held", SyncHeld("held")),
+                ("blocked", SyncBlocked("refused")), ("error", GitHubError("boom")))
+            for label, error in outcomes:
+                with self.subTest(mode=mode, outcome=label), \
+                     patch("fork_updater.main.fast_forward", return_value="synced",
+                           side_effect=error):
+                    record = inspect(FORK["full_name"], policy, api, app_api=api,
+                                     app_token="fake", apply_sync=True)
+                self.assertEqual(record["workflow_changes"], mode)
+            ignored = inspect(FORK["full_name"],
+                              RepoPolicy("ignore", workflow_changes=mode), api)
+            self.assertEqual(ignored["workflow_changes"], mode)
+
+    def test_private_blockers_carry_the_workflow_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text(
+                "defaults:\n  policy: monitor\nrepositories:\n"
+                "  example-user/secret:\n    policy: auto-sync\n    private: true\n"
+                "    workflow_changes: allow\n")
+            output = Path(directory) / "report.json"
+            for public in (False, True):
+                with self.subTest(instance_public=public), redirect_stdout(StringIO()):
+                    run(config, owner=OWNER, public_api=FakeAPI(public=[]),
+                        only_auto_sync=True, instance_public=public, output=output)
+                    report = json.loads(output.read_text())
+                self.assertEqual([r["workflow_changes"] for r in report["repositories"]],
+                                 ["allow"])
+
+    def test_review_statuses_include_needs_review_and_failures(self):
+        self.assertEqual(REVIEW_STATUSES, {"unrelated", "unavailable", "blocked",
+                                           "error", "needs-review"})
+
+    def run_two_forks(self, side_effect, *, summary=None):
+        api = FakeAPI(public=[{"full_name": "example-user/a", "private": False},
+                              {"full_name": "example-user/b", "private": False}])
+        buffer = StringIO()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            environment = {"GITHUB_STEP_SUMMARY": str(Path(directory) / "summary.md")}
+            with patch.dict(os.environ, environment), \
+                 patch("fork_updater.main.fast_forward", side_effect=side_effect) as push, \
+                 redirect_stdout(buffer):
+                code = run(config, owner=OWNER, public_api=api, app_api=api,
+                           app_token="fake", only_auto_sync=True,
+                           apply_sync=True, output=output)
+            report = json.loads(output.read_text())
+            text = Path(environment["GITHUB_STEP_SUMMARY"]).read_text()
+        return code, report, buffer.getvalue(), text, push
+
+    def test_held_fork_does_not_stop_other_forks_and_run_exits_zero(self):
+        code, report, out, text, push = self.run_two_forks(
+            [SyncHeld("fork held for review: workflows changed"), "synced"])
+        self.assertEqual(code, 0)
+        self.assertEqual(push.call_count, 2)
+        self.assertEqual([r["status"] for r in report["repositories"]],
+                         ["needs-review", "synced"])
+        self.assertEqual(report["review_needed"], 1)
+        self.assertIsNone(report["halted"])
+
+    def test_sync_run_prints_held_count_notice_and_apply_summary(self):
+        _, _, out, text, _ = self.run_two_forks(
+            [SyncHeld("fork held for review: workflows changed"), "synced"])
+        self.assertIn("::notice::1 forks held for review", out)
+        self.assertIn("needs-review=1", out)
+        self.assertIn("**Held for review:** 1 forks change workflows; "
+                      "nothing was pushed to them; other forks synced normally.", text)
+        self.assertNotIn("no writes were attempted", text)
+
+    def test_real_failures_still_exit_one_next_to_a_held_fork(self):
+        code, report, _, _, _ = self.run_two_forks(
+            [SyncHeld("fork held for review: workflows changed"),
+             SyncBlocked("non-fast-forward")])
+        self.assertEqual(code, 1)
+        self.assertEqual(report["review_needed"], 2)
+
+    def test_non_apply_summary_says_no_writes_were_attempted(self):
+        # Wording for a non-apply sync run that somehow carries held records.
+        api = FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            summary = Path(directory) / "summary.md"
+            held = {"repository": "example-user/example-fork", "status": NEEDS_REVIEW,
+                    "reason": "held"}
+            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                 patch("fork_updater.main.inspect", return_value=held), \
+                 redirect_stdout(StringIO()):
+                code = run(config, owner=OWNER, public_api=api,
+                           only_auto_sync=True, output=output)
+            text = summary.read_text()
+        self.assertEqual(code, 0)
+        self.assertIn("no writes were attempted", text)
+
+    def test_preview_fetch_reports_hold_and_dry_run_without_pushing(self):
+        api = FakeAPI()
+        for result, expected in ((SyncHeld("fork held for review"), "needs-review"),
+                                 ("dry-run", "behind")):
+            effect = {"side_effect": result} if isinstance(result, Exception) \
+                else {"return_value": result}
+            with self.subTest(expected=expected), \
+                 patch("fork_updater.main.fast_forward", **effect) as push:
+                record = inspect(FORK["full_name"], RepoPolicy("auto-sync"), api,
+                                 fetch_only=True)
+            self.assertTrue(push.call_args.kwargs["fetch_only"])
+            self.assertEqual(record["status"], expected)
+            if expected == "behind":
+                self.assertEqual(record["sync"], "dry-run")
+
+    def test_preview_fetch_needs_no_app_token_and_apply_unchanged(self):
+        api = FakeAPI()
+        with patch("fork_updater.main.fast_forward", return_value="dry-run") as push:
+            inspect(FORK["full_name"], RepoPolicy("auto-sync"), api, fetch_only=True)
+        self.assertEqual(push.call_args.kwargs["token"], "")
+        with patch("fork_updater.main.fast_forward", return_value="synced") as push:
+            inspect(FORK["full_name"], RepoPolicy("auto-sync"), api,
+                    app_api=api, app_token="fake", apply_sync=True)
+        self.assertFalse(push.call_args.kwargs.get("fetch_only", False))
+
+    def test_preview_fetch_run_stays_out_of_apply_and_flag_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories: {}\n")
+            output = Path(directory) / "report.json"
+            for options in ({"only_auto_sync": False},
+                            {"only_auto_sync": True, "apply_sync": True}):
+                with self.subTest(options=options), self.assertRaises(ConfigError):
+                    run(config, owner=OWNER, public_api=FakeAPI(), output=output,
+                        fetch_only=True, **options)
+            with patch("fork_updater.main.fast_forward",
+                       side_effect=SyncHeld("fork held for review")), \
+                 redirect_stdout(StringIO()):
+                code = run(config, owner=OWNER, public_api=FakeAPI(),
+                           only_auto_sync=True, fetch_only=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertFalse(report["apply_sync"])
+        self.assertEqual(report["repositories"][0]["status"], "needs-review")
+
+    def test_private_only_list_prints_only_private_targets(self):
+        public = {**FORK, "full_name": "example-user/open"}
+        api = FakeAPI(public=[{"full_name": public["full_name"], "private": False}])
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: auto-sync\nrepositories:\n"
+                              "  example-user/secret:\n    policy: auto-sync\n"
+                              "    private: true\n")
+            buffer = StringIO()
+            with patch("fork_updater.main.GitHub", return_value=api), \
+                 redirect_stdout(buffer):
+                code = main(["--config", str(config), "--owner", OWNER,
+                             "--list-auto-sync-repositories", "--private-only"])
+        self.assertEqual(code, 0)
+        self.assertEqual(buffer.getvalue().strip(), "secret")
+
+    def test_discovered_private_fork_uses_config_resolver_and_default_mode(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork, private=[private_fork])
+        seen = []
+
+        def record(name, policy, api, **kwargs):
+            seen.append((name, policy))
+            return {"repository": name, "status": "behind"}
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\n  workflow_changes: block\n"
+                              "repositories: {}\n")
+            output = Path(directory) / "report.json"
+            with patch("fork_updater.main.inspect", side_effect=record):
+                run(config, owner=OWNER, public_api=FakeAPI(public=[]), app_api=app_api,
+                    app_token="read-only", output=output)
+        self.assertEqual(seen, [("example-user/secret",
+                                 RepoPolicy("monitor", private=True,
+                                            workflow_changes="block"))])
+
+    def test_private_apply_with_workflow_change_is_held_without_push(self):
+        private_fork = {**FORK, "full_name": "example-user/secret", "private": True}
+        app_api = FakeAPI(repo=private_fork)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text("defaults:\n  policy: monitor\nrepositories:\n"
+                              "  example-user/secret:\n    policy: auto-sync\n"
+                              "    private: true\n")
+            output = Path(directory) / "report.json"
+            with patch("fork_updater.main.fast_forward",
+                       side_effect=SyncHeld("fork held for review")), \
+                 redirect_stdout(StringIO()):
+                code = run(config, owner=OWNER, public_api=FakeAPI(public=[]),
+                           app_api=app_api, app_token="fake", only_auto_sync=True,
+                           apply_sync=True, output=output)
+            report = json.loads(output.read_text())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["repositories"][0]["status"], "needs-review")
 
     def test_private_allowlist_requires_app_without_access_attempt(self):
         api = FakeAPI()
@@ -625,7 +850,8 @@ class PublicInstanceTests(unittest.TestCase):
                                          instance_public=True)
         self.assertEqual(code, 1)
         self.assertIn({"repository": "example-user/secret", "status": "blocked",
-                       "visibility": "private", "reason": "instance repo is public"},
+                       "visibility": "private", "workflow_changes": "review",
+                       "reason": "instance repo is public"},
                       report["repositories"])
         self.assertEqual(app_api.calls, [])
 
@@ -642,6 +868,66 @@ class PublicInstanceTests(unittest.TestCase):
         self.assertEqual(secret["status"], "blocked")
         self.assertEqual(secret["reason"], "instance repo is public")
 
+    def test_probe_failure_halts_monitor_and_blocks_private_forks(self):
+        app_api = FakeAPI(repo=self.SECRET, private=[self.SECRET])
+        with tempfile.TemporaryDirectory() as directory:
+            code, report = self.run_case(directory, public_api=FakeAPI(), app_api=app_api,
+                                         app_token="t", instance_probe_failed=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["halted"], "could not read instance visibility")
+        self.assertFalse(report["private_discovery"])
+        self.assertEqual(app_api.calls, [])
+        secret = next(r for r in report["repositories"]
+                      if r["repository"] == "example-user/secret")
+        self.assertEqual(secret["status"], "blocked")
+        self.assertEqual(secret["reason"], "could not read instance visibility")
+
+    def test_private_reason_differs_between_public_and_failed_probe(self):
+        reasons = {}
+        for flag in ("instance_public", "instance_probe_failed"):
+            with tempfile.TemporaryDirectory() as directory:
+                _, report = self.run_case(directory, public_api=FakeAPI(),
+                                          only_auto_sync=True, **{flag: True})
+            reasons[flag] = next(r["reason"] for r in report["repositories"]
+                                 if r["repository"] == "example-user/secret")
+        self.assertEqual(reasons, {"instance_public": "instance repo is public",
+                                   "instance_probe_failed": "could not read instance visibility"})
+
+    def test_probe_failure_keeps_sync_report_running_without_private_access(self):
+        app_api = FakeAPI(repo=self.SECRET)
+        with tempfile.TemporaryDirectory() as directory:
+            _, report = self.run_case(directory, public_api=FakeAPI(), app_api=app_api,
+                                      app_token="t", only_auto_sync=True,
+                                      instance_probe_failed=True)
+        self.assertIsNone(report["halted"])
+        self.assertEqual(app_api.calls, [])
+
+    def test_probe_failure_keeps_prior_private_inventory(self):
+        previous = {"owner": OWNER, "checked_at": "2026-11-01T00:00:00+00:00",
+                    "apply_sync": False, "halted": None,
+                    "repositories": [{"repository": "example-user/secret",
+                                      "visibility": "private", "status": "behind"}]}
+        inventory = merge_inventory(empty_inventory(OWNER), previous, kind="monitor",
+                                    run_id=1, conclusion="success")
+        with tempfile.TemporaryDirectory() as directory:
+            _, report = self.run_case(directory, public_api=FakeAPI(),
+                                      instance_probe_failed=True)
+        report["checked_at"] = "2026-11-02T00:00:00+00:00"
+        merged = merge_inventory(inventory, report, kind="monitor",
+                                 run_id=2, conclusion="failure")
+        self.assertEqual(merged["repositories"], inventory["repositories"])
+        self.assertEqual(merged["repositories"][0]["visibility"], "private")
+        self.assertEqual(merged["monitor"]["halted"], "could not read instance visibility")
+
+    def test_probe_failure_flag_is_passed_to_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text(self.CONFIG)
+            with patch("fork_updater.main.run", return_value=0) as fake_run:
+                main(["--config", str(config), "--owner", OWNER, "--instance-public",
+                      "--instance-probe-failed"])
+        self.assertTrue(fake_run.call_args.kwargs["instance_probe_failed"])
+
     def test_public_instance_private_ignore_stays_ignored(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "config.yml"
@@ -653,7 +939,7 @@ class PublicInstanceTests(unittest.TestCase):
             report = json.loads(output.read_text())
         self.assertEqual(report["repositories"],
                          [{"repository": "example-user/secret", "status": "ignored",
-                           "visibility": "private"}])
+                           "visibility": "private", "workflow_changes": "review"}])
 
     def test_private_instance_unchanged(self):
         app_api = FakeAPI(repo=self.SECRET)
@@ -718,6 +1004,52 @@ class InstanceRepoTargetTests(unittest.TestCase):
                              "--owner", OWNER])
         self.assertEqual(code, 0)
         self.assertEqual(buffer.getvalue(), "other\n")
+
+    def run_print_sync_allow(self, text, *extra, public=None):
+        api = FakeAPI(public=public) if public is not None else FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yml"
+            config.write_text(text)
+            buffer = StringIO()
+            with patch("fork_updater.main.GitHub", return_value=api), \
+                    redirect_stdout(buffer):
+                code = main(["--config", str(config), "--owner", OWNER,
+                             "--print-sync-allow", *extra])
+        self.assertEqual(code, 0)
+        return buffer.getvalue()
+
+    def test_print_sync_allow_default_allow(self):
+        out = self.run_print_sync_allow(
+            "defaults:\n  policy: auto-sync\n  workflow_changes: allow\n"
+            "repositories: {}\n")
+        self.assertEqual(out, "true\n")
+
+    def test_print_sync_allow_default_review_is_false(self):
+        out = self.run_print_sync_allow(
+            "defaults:\n  policy: auto-sync\nrepositories: {}\n")
+        self.assertEqual(out, "false\n")
+
+    def test_print_sync_allow_per_fork(self):
+        out = self.run_print_sync_allow(
+            "defaults:\n  policy: auto-sync\nrepositories:\n"
+            f"  {OWNER}/example-fork:\n    policy: auto-sync\n"
+            "    workflow_changes: allow\n")
+        self.assertEqual(out, "true\n")
+
+    def test_print_sync_allow_ignores_non_target_allow(self):
+        out = self.run_print_sync_allow(
+            "defaults:\n  policy: monitor\nrepositories:\n"
+            f"  {OWNER}/example-fork:\n    policy: monitor\n"
+            "    workflow_changes: allow\n")
+        self.assertEqual(out, "false\n")
+
+    def test_print_sync_allow_private_target(self):
+        text = ("defaults:\n  policy: auto-sync\nrepositories:\n"
+                f"  {OWNER}/secret:\n    policy: auto-sync\n    private: true\n"
+                "    workflow_changes: allow\n")
+        self.assertEqual(self.run_print_sync_allow(text), "true\n")
+        self.assertEqual(self.run_print_sync_allow(text, "--instance-public"),
+                         "false\n")
 
 
 if __name__ == "__main__":

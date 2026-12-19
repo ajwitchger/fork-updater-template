@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 from fixtures import OWNER
 from fork_updater.dashboard import (
-    empty_inventory, main, merge_inventory, render_inventory, render_overview,
+    ALLOW_ICON, COLORS, empty_inventory, main, merge_inventory, render_inventory, render_overview,
 )
 
 
@@ -172,10 +172,46 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(len(result["repositories"]), 2)
         self.assertEqual(result["owner"], "Example-User")
 
-    def test_inventory_owner_mismatch(self):
-        with self.assertRaisesRegex(ValueError, "inventory owner mismatch"):
+    def test_mismatched_inventory_owner_rejects_report(self):
+        with self.assertRaisesRegex(ValueError, "report owner mismatch"):
             merge_inventory(empty_inventory("someone-else"), sample_report(),
                             kind="monitor", run_id=101, conclusion="success")
+
+    def test_report_owner_mismatch(self):
+        report = sample_report()
+        report["owner"] = "someone-else"
+        with self.assertRaisesRegex(ValueError, "report owner mismatch"):
+            merge_inventory(empty_inventory(OWNER), report, kind="monitor",
+                            run_id=101, conclusion="success")
+
+    def test_overview_review_card_and_sync_dash(self):
+        def texts(inventory):
+            root = ElementTree.fromstring(render_overview(inventory))
+            return [n.text for n in root.iter() if n.tag.endswith("text")]
+
+        monitor = sample_report(records=[
+            {"repository": "example-user/held", "visibility": "public",
+             "policy": "auto-sync", "status": "needs-review"},
+        ])
+        sync = sample_report(records=[
+            {"repository": "example-user/held", "visibility": "public",
+             "policy": "auto-sync", "status": "synced"},
+        ])
+        sync["apply_sync"] = True
+        inventory = merge_inventory(empty_inventory(OWNER), monitor,
+                                    kind="monitor", run_id=1, conclusion="success")
+        labels = texts(inventory)
+        self.assertIn("Monitor: review", labels)
+        self.assertNotIn("Needs attention", labels)
+        self.assertEqual(labels[labels.index("Monitor: review") + 1], "1")
+        failed = merge_inventory(inventory, sync, kind="sync", run_id=2,
+                                 conclusion="failure")
+        labels = texts(failed)
+        self.assertEqual(labels[labels.index("Synced on last run") + 1], "—")
+        ok = merge_inventory(inventory, sync, kind="sync", run_id=2,
+                             conclusion="success")
+        labels = texts(ok)
+        self.assertEqual(labels[labels.index("Synced on last run") + 1], "1")
 
     def test_repository_must_belong_to_owner(self):
         report = sample_report(records=[
@@ -293,9 +329,9 @@ class InventoryTests(unittest.TestCase):
         root = ElementTree.fromstring(render_overview(inventory))
         nodes = [node for node in root.iter() if node.tag.endswith("text")]
         by_text = {node.text: node.get("fill") for node in nodes}
-        for label in ("Discovered forks", "Public", "Private", "Needs attention"):
+        for label in ("Discovered forks", "Public", "Private", "Monitor: review"):
             self.assertIn(label, by_text)
-        self.assertNotIn("Monitor: review", by_text)
+        self.assertNotIn("Needs attention", by_text)
         expected = {
             "1 monitoring": "#a78bfa",
             "2 other": "#94a3b8",
@@ -303,14 +339,12 @@ class InventoryTests(unittest.TestCase):
             "1 up to date": "#34d399",
             "0 behind": "#94a3b8",
             "1 needs check": "#fb923c",
-            "1 diverged": "#fb923c",
-            "1 unavailable/blocked": "#fb923c",
         }
         for label, color in expected.items():
             self.assertEqual(by_text[label], color, label)
         values = [node.text for node in nodes]
-        self.assertEqual(values.count("2"), 1)  # Needs attention
-        self.assertEqual(values.count("1"), 1)  # Private
+        self.assertEqual(values.count("2"), 0)  # no double-counted attention card
+        self.assertEqual(values.count("1"), 2)  # Private and Monitor: review
         self.assertEqual(values.count("5"), 1)  # Public
         self.assertEqual(values.count("6"), 1)  # Discovered
 
@@ -395,6 +429,73 @@ class InventoryTests(unittest.TestCase):
         image = render_inventory(empty_inventory(OWNER))
         self.assertIn("Awaiting the first published monitor report", image)
         ElementTree.fromstring(image)
+
+    def _sync_report(self, records):
+        return sample_report(kind="sync", time="2026-11-02T13:23:00+00:00",
+                             records=records)
+
+    def test_needs_review_sync_merges_counts_and_is_bucketed_with_review_rows(self):
+        report = self._sync_report([
+            {"repository": "example-user/held", "visibility": "public",
+             "policy": "auto-sync", "status": "needs-review",
+             "workflow_changes": "review"},
+            {"repository": "example-user/fine", "visibility": "public",
+             "policy": "auto-sync", "status": "synced"},
+        ])
+        result = merge_inventory(empty_inventory(OWNER), report, kind="sync",
+                                 run_id=202, conclusion="success")
+        self.assertEqual(result["sync"]["review_needed"], 1)
+        self.assertEqual(result["sync"]["counts"]["needs-review"], 1)
+        image = render_inventory(result)
+        self.assertIn("REVIEW REQUIRED  ·  1", image)
+        self.assertIn(COLORS["needs-review"], image)
+        self.assertNotEqual(COLORS["needs-review"], COLORS["blocked"])
+
+    def test_icon_appears_only_beside_allow_forks(self):
+        records = [
+            {"repository": f"example-user/{mode}-fork", "visibility": "public",
+             "policy": "auto-sync", "status": "synced", "workflow_changes": mode}
+            for mode in ("review", "allow", "block")
+        ] + [{"repository": "example-user/old-fork", "visibility": "public",
+              "policy": "auto-sync", "status": "synced"}]
+        result = merge_inventory(empty_inventory(OWNER), self._sync_report(records),
+                                 kind="sync", run_id=202, conclusion="success")
+        root = ElementTree.fromstring(render_inventory(result))
+        texts = [node for node in root.iter() if node.tag.endswith("}text")]
+        marked = [node.text for node in texts
+                  if any(ALLOW_ICON in (child.text or "") for child in node)]
+        self.assertEqual(marked, ["example-user/allow-fork"])
+        self.assertEqual(sum(ALLOW_ICON in "".join(node.itertext()) for node in texts), 1)
+
+    def test_workflow_changes_survives_in_snapshot_and_after_monitor_merge(self):
+        report = self._sync_report([
+            {"repository": "example-user/open", "visibility": "public",
+             "policy": "auto-sync", "status": "synced", "workflow_changes": "allow"},
+        ])
+        result = merge_inventory(empty_inventory(OWNER), report, kind="sync",
+                                 run_id=202, conclusion="success")
+        self.assertEqual(result["repositories"][0]["sync"]["workflow_changes"], "allow")
+        monitor = sample_report(time="2026-11-03T13:23:00+00:00", records=[
+            {"repository": "example-user/open", "visibility": "public",
+             "policy": "auto-sync", "status": "identical"},
+        ])
+        result = merge_inventory(result, monitor, kind="monitor", run_id=203,
+                                 conclusion="success")
+        self.assertIn(ALLOW_ICON, render_inventory(result))
+
+    def test_invalid_workflow_changes_is_rejected_and_missing_is_accepted(self):
+        for value in ("permit", "", None, True, ["allow"]):
+            report = self._sync_report([
+                {"repository": "example-user/x", "status": "synced",
+                 "workflow_changes": value},
+            ])
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                merge_inventory(empty_inventory(OWNER), report, kind="sync",
+                                run_id=202, conclusion="success")
+        report = self._sync_report([{"repository": "example-user/x", "status": "synced"}])
+        result = merge_inventory(empty_inventory(OWNER), report, kind="sync",
+                                 run_id=202, conclusion="success")
+        self.assertNotIn("workflow_changes", result["repositories"][0]["sync"])
 
 
 if __name__ == "__main__":

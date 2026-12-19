@@ -80,6 +80,51 @@ class CheckSetupWorkflowTests(unittest.TestCase):
         self.assertIn("env.HAS_CLIENT_ID == 'true'", main)
         self.assertIn("env.HAS_PRIVATE_KEY == 'true'", main)
 
+    def test_allow_probe_requests_only_workflows_with_main_app(self):
+        step = self.steps["allow_probe"]
+        self.assertEqual(step["continue-on-error"], "true")
+        self.assertIn("create-github-app-token@", step["uses"])
+        self.assertIn("env.SYNC_ALLOW == 'true'", step["if"])
+        self.assertIn("env.HAS_CLIENT_ID == 'true'", step["if"])
+        self.assertIn("env.HAS_PRIVATE_KEY == 'true'", step["if"])
+        permissions = {k: v for k, v in step["with"].items()
+                       if k.startswith("permission-")}
+        self.assertEqual(permissions, {"permission-workflows": "write"})
+        self.assertEqual(step["with"]["client-id"],
+                         "${{ vars.FORK_SYNC_APP_CLIENT_ID }}")
+        self.assertEqual(step["with"]["private-key"],
+                         "${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}")
+        self.assertNotIn("steps.allow_probe.outputs",
+                         WORKFLOW_PATH.read_text(encoding="utf-8"))
+        run_step = next(s for s in self.job["steps"]
+                        if "fork_updater.setup_check" in s.get("run", ""))
+        self.assertEqual(run_step["env"]["ALLOW_PROBE_OK"],
+                         "${{ steps.allow_probe.outcome }}")
+        self.assertEqual(run_step["env"]["SYNC_ALLOW"], "${{ env.SYNC_ALLOW }}")
+
+    def test_allow_flag_comes_from_print_sync_allow(self):
+        step = next(s for s in self.job["steps"]
+                    if "--print-sync-allow" in s.get("run", ""))
+        self.assertIn("SYNC_ALLOW=", step["run"])
+
+    def test_allow_lookup_passes_the_instance_visibility_signal(self):
+        names = [s.get("id") for s in self.job["steps"]]
+        self.assertLess(names.index("visibility"),
+                        next(i for i, s in enumerate(self.job["steps"])
+                             if "--print-sync-allow" in s.get("run", "")))
+        step = next(s for s in self.job["steps"]
+                    if "--print-sync-allow" in s.get("run", ""))
+        self.assertEqual(step["env"]["INSTANCE_PRIVATE"],
+                         "${{ steps.visibility.outputs.private }}")
+        self.assertIn("--instance-public", step["run"])
+
+    def test_failed_allow_lookup_warns_and_falls_back_to_false(self):
+        step = next(s for s in self.job["steps"]
+                    if "--print-sync-allow" in s.get("run", ""))
+        self.assertIn("::warning::The --print-sync-allow lookup failed",
+                      step["run"])
+        self.assertIn("allow=false", step["run"])
+
     def test_probe_token_never_reaches_a_later_step(self):
         text = WORKFLOW_PATH.read_text(encoding="utf-8")
         for key in ("probe", "update_probe_app", "update_probe_main"):

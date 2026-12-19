@@ -21,6 +21,7 @@ CHECK_NAMES = [
     "Issues enabled",
     "Forks discovered",
     "Update permissions",
+    "Workflow sync permission",
 ]
 FORM_KEYS = {"name", "description", "url", "public", "webhook_active"}
 
@@ -128,6 +129,24 @@ class SetupDocTests(unittest.TestCase):
         self.assertIn("**Create a merge commit**", flat(README))
         self.assertIn("squash- or rebase-merged", flat(DOC.split("## Troubleshooting")[1]))
 
+    def test_setup_documents_workflow_modes(self):
+        flat = " ".join(DOC.split())
+        for text in ("workflow_changes", "`review` (the default)", "`allow`",
+                     "`block`", "needs review", "Workflows: write first",
+                     "The code, not the token, enforces `review` and `block`",
+                     "Only `allow` needs the App to have Workflows: write",
+                     "App lacks Workflows: write", "Administration: read stays",
+                     "that fork's secrets", "preview-fetch",
+                     "README in your copy can conflict"):
+            self.assertIn(text, flat)
+
+    def test_troubleshooting_covers_sync_results(self):
+        section = DOC.split("### Sync results")[1]
+        for text in ("`needs review`", "workflow update refused", "GH006",
+                     "fetch first", "non-fast-forward", "authentication failed",
+                     "repository not found", "git push failed"):
+            self.assertIn(text, section)
+
     def test_stricter_setup_does_not_ask_to_accept_after_removing(self):
         stricter = DOC.split("### Stricter setup")[1].split("\n## ")[0]
         self.assertNotIn("accept the change", stricter)
@@ -173,6 +192,10 @@ class SetupDocTests(unittest.TestCase):
     def test_readme_states_update_risk(self):
         self.assertIn("Update from template", README)
         self.assertIn("every repository the App is installed on", README)
+
+    def test_readme_leads_with_the_dashboard(self):
+        self.assertLess(README.index("## Fork dashboard"), README.index("## What it does"))
+        self.assertLess(README.index("<img"), README.index("## What it does"))
 
     def test_readme_is_for_template_users(self):
         for heading in ("## What it does", "## Why it's safe",

@@ -28,6 +28,9 @@ def main(argv=None):
                                   os.getenv("GITHUB_REPOSITORY", ""),
                                   failures=failures)
     line = f"private={'true' if private else 'false'}"
+    if failures:
+        # A failed probe is reported apart from a genuinely public repo.
+        line += "\nprobe_failed=true"
     if os.getenv("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
             stream.write(line + "\n")
