@@ -81,10 +81,32 @@ def _update_permissions(credentials: bool, probe_ok: bool,
         "effect.")
 
 
+def _workflow_allow(credentials: bool, sync_allow: bool,
+                    probe_ok: bool) -> Check:
+    name = "Workflow sync permission"
+    if not sync_allow:
+        return Check(name, "pass",
+                     "skipped: no sync target uses workflow_changes allow")
+    if not credentials:
+        return Check(name, "fail", SKIPPED,
+                     "Fix the two checks above, then run Check setup again.")
+    if probe_ok:
+        return Check(name, "pass",
+                     "the App can push workflow file changes to forks")
+    return Check(
+        name, "fail",
+        "workflow_changes allow is configured but the App cannot get the "
+        "Workflows permission",
+        "In the App's settings under Permissions, set Workflows: Read and "
+        "write, then accept the new permissions on the App's installation "
+        "page. Or set workflow_changes to review or block.")
+
+
 def evaluate(*, owner: str, repository: str, has_client_id: bool,
              has_private_key: bool, read_token: str, probe_ok: bool,
              public_api, app_api, update_probe_ok: bool = False,
-             update_app: str = "none") -> list[Check]:
+             update_app: str = "none", sync_allow: bool = False,
+             allow_probe_ok: bool = False) -> list[Check]:
     checks = [
         Check("App client ID variable",
               "pass" if has_client_id else "fail",
@@ -133,6 +155,7 @@ def evaluate(*, owner: str, repository: str, has_client_id: bool,
                 "accept the updated permissions on the installation page."))
 
     checks.append(_update_permissions(credentials, update_probe_ok, update_app))
+    checks.append(_workflow_allow(credentials, sync_allow, allow_probe_ok))
 
     repo, error = _repository(public_api, repository)
     if repo is None:
@@ -199,6 +222,8 @@ def main(argv=None) -> int:
         probe_ok=os.getenv("PROBE_OK") == "success",
         update_probe_ok=os.getenv("UPDATE_PROBE_OK") == "success",
         update_app=os.getenv("UPDATE_APP", "none"),
+        sync_allow=os.getenv("SYNC_ALLOW") == "true",
+        allow_probe_ok=os.getenv("ALLOW_PROBE_OK") == "success",
         public_api=GitHub(os.getenv("GITHUB_TOKEN", "")),
         app_api=GitHub(read_token) if read_token else None,
     )

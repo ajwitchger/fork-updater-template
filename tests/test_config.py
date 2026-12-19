@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fork_updater.config import ConfigError, load_config
+from fork_updater.config import ConfigError, RepoPolicy, load_config
 from fixtures import OWNER
 
 
@@ -46,6 +46,56 @@ class ConfigTests(unittest.TestCase):
         ):
             with self.subTest(source=source), self.assertRaises(ConfigError):
                 self.parse(source)
+
+    def test_workflow_changes_absent_resolves_to_review(self):
+        result = self.parse(
+            "defaults:\n  policy: monitor\nrepositories:\n"
+            "  example-user/one:\n    policy: ignore\n")
+        self.assertEqual(result.default_workflow_changes, "review")
+        self.assertEqual(result.for_repo("example-user/one").workflow_changes, "review")
+        self.assertEqual(result.for_repo("example-user/other").workflow_changes, "review")
+
+    def test_workflow_changes_default_and_entry_override(self):
+        result = self.parse(
+            "defaults:\n  policy: monitor\n  workflow_changes: block\nrepositories:\n"
+            "  Example-User/one:\n    policy: ignore\n    workflow_changes: allow\n"
+            "  example-user/two:\n    policy: monitor\n")
+        self.assertEqual(result.for_repo("example-user/ONE").workflow_changes, "allow")
+        self.assertEqual(result.for_repo("example-user/two").workflow_changes, "block")
+        self.assertEqual(result.for_repo("example-user/new").workflow_changes, "block")
+        self.assertEqual(RepoPolicy().workflow_changes, "review")
+
+    def test_invalid_workflow_changes_rejected(self):
+        head = "defaults:\n  policy: monitor\n"
+        for source in (
+            head + "  workflow_changes: maybe\nrepositories: {}\n",
+            head + "  workflow_changes: true\nrepositories: {}\n",
+            head + "  workflow_changes: [review]\nrepositories: {}\n",
+            head + "  workflow_changes:\nrepositories: {}\n",
+            head + "  mode: review\nrepositories: {}\n",
+            head + "repositories:\n  example-user/a:\n    policy: monitor\n"
+                   "    workflow_changes: maybe\n",
+            head + "repositories:\n  example-user/a:\n    policy: monitor\n"
+                   "    workflow_changes: 1\n",
+            head + "repositories:\n  example-user/a:\n    policy: monitor\n"
+                   "    workflow_changes: {a: b}\n",
+            head + "repositories:\n  example-user/a:\n    policy: monitor\n"
+                   "    workflow: allow\n",
+            head + "repositories:\n  example-user/a:\n    workflow_changes: allow\n",
+            "defaults:\n  workflow_changes: allow\nrepositories: {}\n",
+        ):
+            with self.subTest(source=source), self.assertRaises(ConfigError):
+                self.parse(source)
+
+    def test_discovered_private_policy(self):
+        result = self.parse(
+            "defaults:\n  policy: auto-sync\n  workflow_changes: allow\nrepositories:\n"
+            "  example-user/listed:\n    policy: auto-sync\n    private: true\n"
+            "    workflow_changes: block\n")
+        unlisted = result.discovered_private_policy("example-user/other")
+        self.assertEqual(unlisted, RepoPolicy("monitor", True, "allow"))
+        listed = result.discovered_private_policy("Example-User/LISTED")
+        self.assertEqual(listed, RepoPolicy("auto-sync", True, "block"))
 
     def test_owner_is_required(self):
         with tempfile.TemporaryDirectory() as directory:

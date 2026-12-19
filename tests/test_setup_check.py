@@ -18,10 +18,13 @@ NAMES = [
     "App token (read)",
     "App permissions",
     "Update permissions",
+    "Workflow sync permission",
     "Repository visibility",
     "Issues enabled",
     "Forks discovered",
 ]
+
+ALLOW = "Workflow sync permission"
 
 
 class FakeAPI:
@@ -55,6 +58,10 @@ class FakeAPI:
         yield from self.private
 
 
+def by_name(checks):
+    return {c.name: c for c in checks}
+
+
 def run_evaluate(**overrides):
     args = dict(owner=OWNER, repository=REPO, has_client_id=True,
                 has_private_key=True, read_token="token", probe_ok=True,
@@ -68,8 +75,8 @@ class EvaluateTests(unittest.TestCase):
     def test_all_pass_private_repo(self):
         checks = run_evaluate()
         self.assertEqual([c.name for c in checks], NAMES)
-        self.assertEqual([c.state for c in checks], ["pass"] * 8)
-        self.assertEqual(checks[7].detail, "2 public, 1 private")
+        self.assertEqual([c.state for c in checks], ["pass"] * len(NAMES))
+        self.assertEqual(by_name(checks)["Forks discovered"].detail, "2 public, 1 private")
 
     def test_missing_key_fails_dependent_checks(self):
         checks = run_evaluate(has_private_key=False, read_token="",
@@ -79,31 +86,31 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(states["App private key secret"], "fail")
         self.assertEqual(states["App token (read)"], "fail")
         self.assertEqual(states["App permissions"], "fail")
-        self.assertIn("skipped: missing credentials", checks[2].detail)
-        self.assertIn("skipped: missing credentials", checks[3].detail)
-        for check in checks[1:4]:
+        self.assertIn("skipped: missing credentials", by_name(checks)["App token (read)"].detail)
+        self.assertIn("skipped: missing credentials", by_name(checks)["App permissions"].detail)
+        for check in [by_name(checks)[n] for n in NAMES[1:4]]:
             self.assertTrue(check.fix)
-        self.assertEqual(checks[7].state, "pass")
-        self.assertEqual(checks[7].detail, "2 public")
+        self.assertEqual(by_name(checks)["Forks discovered"].state, "pass")
+        self.assertEqual(by_name(checks)["Forks discovered"].detail, "2 public")
 
     def test_public_repo_warns_and_hides_private_count(self):
         app = FakeAPI(forbid_private=True)
         checks = run_evaluate(public_api=FakeAPI(private=False), app_api=app)
-        self.assertEqual(checks[5].state, "warn")
-        self.assertEqual(checks[5].detail,
+        self.assertEqual(by_name(checks)["Repository visibility"].state, "warn")
+        self.assertEqual(by_name(checks)["Repository visibility"].detail,
                          "public: private forks will not be monitored")
-        self.assertEqual(checks[7].detail, "2 public")
+        self.assertEqual(by_name(checks)["Forks discovered"].detail, "2 public")
         self.assertNotIn("private_forks", app.calls)
 
     def test_probe_failure_names_permissions(self):
         checks = run_evaluate(probe_ok=False)
-        self.assertEqual(checks[3].state, "fail")
-        self.assertIn("Contents", checks[3].fix)
-        self.assertIn("Administration", checks[3].fix)
+        self.assertEqual(by_name(checks)["App permissions"].state, "fail")
+        self.assertIn("Contents", by_name(checks)["App permissions"].fix)
+        self.assertIn("Administration", by_name(checks)["App permissions"].fix)
 
     def test_update_probe_failure_asks_to_accept_new_permissions(self):
         checks = run_evaluate(update_probe_ok=False)
-        check = checks[4]
+        check = by_name(checks)["Update permissions"]
         self.assertEqual(check.name, "Update permissions")
         self.assertEqual(check.state, "fail")
         self.assertEqual(
@@ -114,13 +121,13 @@ class EvaluateTests(unittest.TestCase):
         self.assertIn("accept the new permissions", check.fix)
 
     def test_update_probe_success_passes(self):
-        check = run_evaluate()[4]
+        check = by_name(run_evaluate())["Update permissions"]
         self.assertEqual(check.state, "pass")
         self.assertEqual(check.detail,
                          "the update workflow can open pull requests")
 
     def test_partial_update_app_fails(self):
-        check = run_evaluate(update_app="partial")[4]
+        check = by_name(run_evaluate(update_app="partial"))["Update permissions"]
         self.assertEqual(check.state, "fail")
         self.assertEqual(
             check.detail, "only one of UPDATE_APP_CLIENT_ID and "
@@ -130,7 +137,7 @@ class EvaluateTests(unittest.TestCase):
         self.assertIn("or remove both to use the main App.", check.fix)
 
     def test_update_app_both_passes_with_separate_app_note(self):
-        check = run_evaluate(update_app="both")[4]
+        check = by_name(run_evaluate(update_app="both"))["Update permissions"]
         self.assertEqual(check.state, "pass")
         self.assertEqual(
             check.detail, "the update workflow can open pull requests "
@@ -140,29 +147,29 @@ class EvaluateTests(unittest.TestCase):
         checks = run_evaluate(has_client_id=False, read_token="",
                               probe_ok=False, update_probe_ok=False,
                               app_api=None)
-        self.assertEqual(checks[4].state, "fail")
-        self.assertIn("skipped: missing credentials", checks[4].detail)
-        self.assertTrue(checks[4].fix)
+        self.assertEqual(by_name(checks)["Update permissions"].state, "fail")
+        self.assertIn("skipped: missing credentials", by_name(checks)["Update permissions"].detail)
+        self.assertTrue(by_name(checks)["Update permissions"].fix)
 
     def test_separate_update_app_does_not_need_main_credentials(self):
         checks = run_evaluate(has_client_id=False, read_token="",
                               probe_ok=False, update_app="both",
                               app_api=None)
-        self.assertEqual(checks[4].state, "pass")
+        self.assertEqual(by_name(checks)["Update permissions"].state, "pass")
 
     def test_issues_disabled_warns(self):
         checks = run_evaluate(public_api=FakeAPI(private=True, has_issues=False))
-        self.assertEqual(checks[6].state, "warn")
-        self.assertTrue(checks[6].fix)
-        self.assertIn("The control panel needs them.", checks[6].fix)
+        self.assertEqual(by_name(checks)["Issues enabled"].state, "warn")
+        self.assertTrue(by_name(checks)["Issues enabled"].fix)
+        self.assertIn("The control panel needs them.", by_name(checks)["Issues enabled"].fix)
 
     def test_api_error_does_not_crash(self):
         api = FakeAPI(error=GitHubError("boom"))
         checks = run_evaluate(public_api=api, app_api=None)
-        self.assertEqual(len(checks), 8)
-        self.assertEqual(checks[5].state, "fail")
-        self.assertIn("boom", checks[5].detail)
-        self.assertEqual(checks[7].state, "fail")
+        self.assertEqual(len(checks), len(NAMES))
+        self.assertEqual(by_name(checks)["Repository visibility"].state, "fail")
+        self.assertIn("boom", by_name(checks)["Repository visibility"].detail)
+        self.assertEqual(by_name(checks)["Forks discovered"].state, "fail")
 
     def test_private_listing_error_is_reported(self):
         class Broken(FakeAPI):
@@ -170,8 +177,45 @@ class EvaluateTests(unittest.TestCase):
                 raise GitHubError("no installation")
                 yield
         checks = run_evaluate(app_api=Broken(private=True))
-        self.assertEqual(checks[7].state, "fail")
-        self.assertIn("no installation", checks[7].detail)
+        self.assertEqual(by_name(checks)["Forks discovered"].state, "fail")
+        self.assertIn("no installation", by_name(checks)["Forks discovered"].detail)
+
+    def test_workflow_sync_skipped_when_no_allow_target(self):
+        check = by_name(run_evaluate(allow_probe_ok=False))[ALLOW]
+        self.assertEqual(check.state, "pass")
+        self.assertIn("skipped", check.detail)
+
+    def test_workflow_sync_passes_when_probe_succeeds(self):
+        check = by_name(run_evaluate(sync_allow=True, allow_probe_ok=True))[ALLOW]
+        self.assertEqual(check.state, "pass")
+
+    def test_workflow_sync_fails_with_fix_when_probe_fails(self):
+        check = by_name(run_evaluate(sync_allow=True, allow_probe_ok=False))[ALLOW]
+        self.assertEqual(check.state, "fail")
+        self.assertIn("Workflows: Read and write", check.fix)
+
+    def test_workflow_sync_fails_when_credentials_missing(self):
+        checks = run_evaluate(sync_allow=True, has_private_key=False,
+                              read_token="", probe_ok=False, app_api=None)
+        check = by_name(checks)[ALLOW]
+        self.assertEqual(check.state, "fail")
+        self.assertIn("skipped: missing credentials", check.detail)
+
+    def test_main_reads_allow_flags_from_environment(self):
+        for probe, expected in (("success", "pass"), ("failure", "fail")):
+            env = {"SYNC_ALLOW": "true", "ALLOW_PROBE_OK": probe,
+                   "HAS_CLIENT_ID": "true", "HAS_PRIVATE_KEY": "true",
+                   "GITHUB_REPOSITORY": REPO, "GH_APP_TOKEN": "",
+                   "GITHUB_REPOSITORY_OWNER": OWNER}
+            captured = {}
+            with patch.dict(os.environ, env), \
+                    patch.object(setup_check, "GitHub", return_value=FakeAPI()), \
+                    patch.object(setup_check, "evaluate",
+                                 side_effect=lambda **kw: captured.update(kw) or []), \
+                    redirect_stdout(StringIO()):
+                setup_check.main([])
+            self.assertTrue(captured["sync_allow"])
+            self.assertEqual(captured["allow_probe_ok"], probe == "success")
 
 
 class SummaryTests(unittest.TestCase):

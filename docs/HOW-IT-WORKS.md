@@ -11,6 +11,7 @@ The [control panel](SETUP.md) edits this file for you. You can also edit it by h
 ~~~yaml
 defaults:
   policy: monitor
+  workflow_changes: review
 
 repositories:
   your-username/public-fork-to-sync:
@@ -22,7 +23,13 @@ repositories:
   your-username/private-fork:
     policy: auto-sync
     private: true
+
+  your-username/fork-with-workflow-updates:
+    policy: auto-sync
+    workflow_changes: allow
 ~~~
+
+`workflow_changes` controls what happens when the pending upstream range touches `.github/workflows/`. It can be set under `defaults` and overridden per fork. `review` (the default) holds the whole fork: nothing is pushed, the status is `needs review`, and the run exits 0. `allow` pushes the update without an Actions check, and needs the App to have **Workflows: write**. `block` keeps the older behavior: it checks the fork's Actions enablement and blocks the update when Actions are enabled or unverifiable.
 
 Valid policies are `monitor`, `auto-sync`, and `ignore`. The default public-fork policy can be `auto-sync` or `monitor`; automatically discovered private forks use `monitor` unless explicitly overridden with a `private: true` entry. Only `private: true` plus `policy: auto-sync` authorizes private sync. Archived forks are skipped. This repository itself is never a sync target, even when it is a fork. Invalid configuration fails validation. Sync permission is independently restricted by the App installation and short-lived token.
 
@@ -42,7 +49,7 @@ The last command makes GitHub API requests. Without an App installation token in
 
 ## Schedules
 
-The daily monitor runs at 02:23 UTC. The **Guarded fork sync** workflow runs at 03:23 UTC and can also be dispatched by hand in `preview` (default) or `apply` mode. To use local time, see step 6 of [SETUP.md](SETUP.md#6-optional-set-your-time-zone). Neither workflow changes fork Actions settings.
+The daily monitor runs at 02:23 UTC. The **Guarded fork sync** workflow runs at 03:23 UTC and can also be dispatched by hand in `preview` (default) or `apply` mode. To use local time, see step 6 of [SETUP.md](SETUP.md#6-optional-set-your-time-zone). Manual dispatch has a third mode, `preview-fetch`. It fetches and classifies the pending range but never pushes, and it uses a read-only token for private targets. In `block` mode it can predict `dry-run` for a fork where a real run would be blocked, because it does not check Actions enablement. Neither workflow changes fork Actions settings.
 
 ## Synchronization safety (scheduled and manual)
 
@@ -54,9 +61,11 @@ The synchronization implementation:
 
 1. Fetch the parent and fork refs into a temporary bare Git repository; do not check out or execute untrusted upstream code.
 2. Require the current fork HEAD to be an ancestor of the upstream HEAD.
-3. If upstream changes `.github/workflows/`, inspect the fork's Actions enablement. If Actions are enabled, or their status is unverifiable, block the update for review. Enabling Actions alone does not block ordinary code updates. Even with Actions disabled, the push may be rejected: the sync token requests Contents: write and Administration: read, not Workflows: write, and GitHub requires Workflows: write for any push that changes workflow files.
+3. If the pending range changes `.github/workflows/`, apply the fork's `workflow_changes` mode. `review` holds the whole fork with status `needs review` and pushes nothing. `allow` continues to the push. `block` inspects the fork's Actions enablement and blocks the update when Actions are enabled or unverifiable. Ordinary code updates are never held by this step.
 4. Push the upstream commit with an ordinary non-force Git push. A competing branch update is rejected. Never force-push, rebase, merge, or rewrite commits.
 5. Preserve per-fork failures. On an API rate-limit response, stop processing immediately without retrying. The next daily run rechecks live repository state.
+
+The sync token is minted in two steps. The first requests Contents: write, Administration: read, and Workflows: write; if that fails (for example the App lacks Workflows), a fallback step mints the same token without Workflows: write. The code, not the token, enforces `review` and `block`; the token only determines whether a workflow-file push can succeed under `allow`. `python -m fork_updater --print-sync-allow` reports whether any target uses `allow`; only Check setup uses it, to decide whether to probe the Workflows permission.
 
 App-authenticated pushes may trigger workflows you have deliberately enabled on destination forks. The guard covers workflow-file changes, not all third-party automations or code consumed by existing workflows. Review the App's **Workflows** permission boundary separately rather than silently expanding it.
 
@@ -66,9 +75,9 @@ The root-level `fork-inventory.json` is **observational only**. It is never cons
 
 ## Reports
 
-Status values include identical, behind, ahead, diverged, unrelated, unavailable, synced, ignored, blocked, and error. A Compare API 404 explicitly stating that branches have no common ancestor is `unrelated` in the read-only inventory; other comparison 404s (missing or inaccessible upstream/branch) are `unavailable`. These are **not** proof that a fork is safe to update. In guarded preview/apply, both cases are `blocked` for auto-sync targets, and the job fails closed. Non-comparison 404s remain errors.
+Status values include identical, behind, ahead, diverged, unrelated, unavailable, needs review, synced, ignored, blocked, and error. A Compare API 404 explicitly stating that branches have no common ancestor is `unrelated` in the read-only inventory; other comparison 404s (missing or inaccessible upstream/branch) are `unavailable`. These are **not** proof that a fork is safe to update. In guarded preview/apply, both cases are `blocked` for auto-sync targets, and the job fails closed. Non-comparison 404s remain errors.
 
-**Daily read-only monitor exit policy:** A completed inventory can succeed with individual `error`, `blocked`, `unavailable`, or `unrelated` records. These stay visible in the job summary and JSON artifact, with a `review_needed` count and a GitHub Actions warning annotation. They are not silently dropped or retried. Global discovery failures and rate limits still stop the run and return a failing exit code. Guarded preview/apply continues to fail if any target is blocked or errors. The JSON report and run summary distinguish processed, unsuccessful, and not-yet-processed forks.
+**Daily read-only monitor exit policy:** A completed inventory can succeed with individual `error`, `blocked`, `unavailable`, or `unrelated` records. These stay visible in the job summary and JSON artifact, with a `review_needed` count and a GitHub Actions warning annotation. They are not silently dropped or retried. Global discovery failures and rate limits still stop the run and return a failing exit code. `needs review` is non-failing in every run: it is reported, but the exit code stays 0. Guarded preview/apply still fails if any target is `blocked` or errors. The JSON report and run summary distinguish processed, unsuccessful, and not-yet-processed forks.
 
 Private repository names and statuses appear in the monitor artifact, so keep access to your reports restricted. Missing App access causes incomplete private discovery or an explicit per-repository warning, never an automatic private sync. The workflow makes no in-run retries.
 

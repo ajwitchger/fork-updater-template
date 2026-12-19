@@ -1,5 +1,4 @@
 name: Tests
-# Template acceptance test: this line should arrive in instances via Update from template.
 
 on:
   pull_request:

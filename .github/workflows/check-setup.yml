@@ -40,6 +40,24 @@ jobs:
         run: uv python install
       - name: Install dependencies
         run: uv sync --locked
+      - name: Check instance repository visibility
+        id: visibility
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uv run --locked python -m fork_updater.instance
+      - name: Detect allow mode
+        # A failed lookup counts as no allow target and is flagged with a warning.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+        run: |
+          flags=()
+          if [ "$INSTANCE_PRIVATE" != "true" ]; then flags+=(--instance-public); fi
+          if ! allow=$(uv run --locked python -m fork_updater "${flags[@]}" --print-sync-allow); then
+            echo "::warning::The --print-sync-allow lookup failed; treating allow mode as off"
+            allow=false
+          fi
+          echo "SYNC_ALLOW=$allow" >> "$GITHUB_ENV"
       - name: Create read-only App token
         id: read
         if: env.HAS_CLIENT_ID == 'true' && env.HAS_PRIVATE_KEY == 'true'
@@ -94,6 +112,18 @@ jobs:
           permission-contents: write
           permission-workflows: write
           permission-pull-requests: write
+      - name: Probe the Workflows permission for allow mode
+        # Throwaway token with the main App; never used, only the outcome.
+        id: allow_probe
+        if: env.SYNC_ALLOW == 'true' && env.HAS_CLIENT_ID == 'true' && env.HAS_PRIVATE_KEY == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-workflows: write
       - name: Check setup
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -101,4 +131,6 @@ jobs:
           PROBE_OK: ${{ steps.probe.outcome }}
           UPDATE_PROBE_OK: ${{ steps.update_probe_app.outcome == 'success' && 'success' || steps.update_probe_main.outcome }}
           UPDATE_APP: ${{ env.UPDATE_APP }}
+          SYNC_ALLOW: ${{ env.SYNC_ALLOW }}
+          ALLOW_PROBE_OK: ${{ steps.allow_probe.outcome }}
         run: uv run --locked python -m fork_updater.setup_check

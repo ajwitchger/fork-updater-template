@@ -60,9 +60,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_APP_TOKEN: ${{ steps.private_app.outputs.token }}
           INSTANCE_PRIVATE: ${{ steps.visibility.outputs.private }}
+          INSTANCE_PROBE_FAILED: ${{ steps.visibility.outputs.probe_failed }}
         run: |
           flags=()
           if [ "$INSTANCE_PRIVATE" != "true" ]; then flags+=(--instance-public); fi
+          if [ "$INSTANCE_PROBE_FAILED" = "true" ]; then flags+=(--instance-probe-failed); fi
           uv run --locked python -m fork_updater "${flags[@]}" --output reports/latest.json
       - name: Preserve machine-readable report
         if: always()

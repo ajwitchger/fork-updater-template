@@ -56,6 +56,30 @@ class InstanceVisibilityTests(unittest.TestCase):
             self.assertEqual(output.read_text(), "private=true\n")
         self.assertEqual(buffer.getvalue(), "private=true\n")
 
+    def test_cli_marks_probe_failure_in_step_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            env = {"GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": "example-user/x",
+                   "GITHUB_TOKEN": "t"}
+            with patch.dict(os.environ, env), \
+                    patch("fork_updater.instance.GitHub",
+                          return_value=FakeAPI(error=GitHubError("x"))), \
+                    redirect_stdout(StringIO()):
+                self.assertEqual(main([]), 0)
+            self.assertEqual(output.read_text(), "private=false\nprobe_failed=true\n")
+
+    def test_cli_public_repo_is_not_a_probe_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            env = {"GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": "example-user/x",
+                   "GITHUB_TOKEN": "t"}
+            with patch.dict(os.environ, env), \
+                    patch("fork_updater.instance.GitHub",
+                          return_value=FakeAPI({"private": False})), \
+                    redirect_stdout(StringIO()):
+                self.assertEqual(main([]), 0)
+            self.assertEqual(output.read_text(), "private=false\n")
+
     def test_cli_warns_when_probe_fails(self):
         env = {"GITHUB_REPOSITORY": "example-user/x", "GITHUB_TOKEN": "t"}
         buffer = StringIO()

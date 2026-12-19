@@ -14,20 +14,23 @@ import sys
 
 from .config import ConfigError
 from .owner import resolve_owner
+from .statuses import NEEDS_REVIEW, REVIEW_STATUSES
 
 
 SCHEMA_VERSION = 1
 VALID_STATUSES = {
     "identical", "behind", "ahead", "diverged", "unrelated", "unavailable",
-    "synced", "current", "ignored", "blocked", "error",
+    "synced", "current", "ignored", "blocked", "error", NEEDS_REVIEW,
 }
+WORKFLOW_MODES = ("review", "allow", "block")
+ALLOW_ICON = "\u2605"  # star beside forks that allow workflow changes
+ALLOW_ICON_COLOR = "#fbbf24"
 PLACEHOLDER_TEXT = "No observations yet — run the Daily fork monitor"
-REVIEW_STATUSES = {"unrelated", "unavailable", "blocked", "error"}
 COLORS = {
     "identical": "#34d399", "synced": "#34d399", "current": "#34d399", "behind": "#fbbf24",
     "ahead": "#60a5fa", "diverged": "#fb923c", "unrelated": "#fb923c",
     "unavailable": "#fb923c", "blocked": "#fb923c", "error": "#f87171",
-    "ignored": "#94a3b8",
+    "ignored": "#94a3b8", NEEDS_REVIEW: "#f472b6",
 }
 
 
@@ -57,7 +60,7 @@ def _same_owner(left, right):
 
 def _validate_report(report, kind, owner):
     if not isinstance(report, dict) or not _same_owner(report.get("owner"), owner):
-        raise ValueError("inventory owner mismatch")
+        raise ValueError("report owner mismatch")
     identity = re.compile(rf"{re.escape(owner)}/[A-Za-z0-9_.-]+", re.IGNORECASE)
     if not isinstance(report.get("repositories"), list) or len(report["repositories"]) > 5000:
         raise ValueError("report repositories must be a bounded list")
@@ -82,12 +85,14 @@ def _validate_report(report, kind, owner):
             raise ValueError("unknown repository status")
         if entry.get("visibility", "unknown") not in {"public", "private", "unknown"}:
             raise ValueError("invalid visibility")
+        if "workflow_changes" in entry and entry["workflow_changes"] not in WORKFLOW_MODES:
+            raise ValueError("invalid workflow_changes mode")
 
 
 def _snapshot(entry, checked_at):
     allowed = {
         "status", "policy", "reason", "upstream", "upstream_branch",
-        "fork_branch", "ahead_by", "behind_by", "sync",
+        "fork_branch", "ahead_by", "behind_by", "sync", "workflow_changes",
     }
     snapshot = {key: entry[key] for key in sorted(allowed) if key in entry}
     snapshot["checked_at"] = checked_at
@@ -184,11 +189,12 @@ def _svg(width, height, title, content):
     )
 
 
-def _text(x, y, value, *, size=16, color="#e2e8f0", weight=400, anchor="start"):
+def _text(x, y, value, *, size=16, color="#e2e8f0", weight=400, anchor="start",
+          suffix=""):
     return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" '
             f'font-weight="{weight}" text-anchor="{anchor}" '
             'font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">'
-            f'{_txt(value)}</text>')
+            f'{_txt(value)}{suffix}</text>')
 
 
 def _date(metadata):
@@ -220,12 +226,9 @@ def render_overview(inventory):
                      for _, latest in snapshots)
     other = sum(latest.get("status") in {"ahead", "ignored"}
                 for _, latest in snapshots)
-    diverged = sum(latest.get("status") == "diverged"
-                   for _, latest in snapshots)
-    unavailable = sum(latest.get("status") in REVIEW_STATUSES
-                      for _, latest in snapshots)
-    attention = diverged + unavailable
+    review = (monitor or {}).get("review_needed", 0)
     synced = (sync or {}).get("counts", {}).get("synced", 0)
+    sync_ok = bool(sync) and sync.get("conclusion") == "success"
     blocked = (sync or {}).get("counts", {}).get("blocked", 0)
     errors = (sync or {}).get("counts", {}).get("error", 0)
     observed = bool(monitor or sync)
@@ -239,13 +242,11 @@ def render_overview(inventory):
         ("Private", str(private) if observed else "—", "#a78bfa",
          [("behind", private_behind, COLORS["behind"]),
           ("needs check", private_check, COLORS["unavailable"])]),
-        ("Synced on last run", str(synced) if sync else "—", COLORS["synced"], []),
+        ("Synced on last run", str(synced) if sync_ok else "—", COLORS["synced"], []),
         ("Sync: blocked/error", str(blocked + errors) if sync else "—",
          COLORS["blocked"], []),
-        ("Needs attention", str(attention) if observed else "—",
-         COLORS["unavailable"],
-         [("diverged", diverged, COLORS["diverged"]),
-          ("unavailable/blocked", unavailable, COLORS["unavailable"])]),
+        ("Monitor: review", str(review) if monitor else "—",
+         COLORS["unavailable"], []),
     ]
     pieces = [
         _text(32, 48, "FORK UPDATER  /  STATUS", size=23, weight=700),
@@ -404,8 +405,13 @@ def render_inventory(inventory):
                 f'rx="7" fill="{"#172337" if index % 2 == 0 else "#111c2c"}"/>'
             )
             pieces.append(f'<circle cx="46" cy="{y + 20}" r="5" fill="{color}"/>')
+            mode = (newest.get("workflow_changes") or sync.get("workflow_changes")
+                    or mon.get("workflow_changes"))
+            icon = (f'<tspan dx="7" fill="{ALLOW_ICON_COLOR}" font-size="13">'
+                    f'{ALLOW_ICON}<title>workflow changes allowed</title></tspan>'
+                    if mode == "allow" else "")
             pieces.append(_text(61, y + 23, repo["repository"],
-                                size=15, weight=600))
+                                size=15, weight=600, suffix=icon))
             pieces.append(_text(61, y + 41, summary, size=11, color="#94a3b8"))
             y += 58
         y += 26

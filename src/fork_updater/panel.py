@@ -226,14 +226,15 @@ def _load_text(text: str, *, owner: str) -> Config:
         return load_config(path, owner=owner)
 
 
-def _serialize(config_text: str, default: str, entries: dict) -> str:
+def _serialize(config_text: str, defaults: dict, default: str, entries: dict) -> str:
     header = []
     for line in config_text.splitlines():
-        if not line.startswith("#"):
+        if line.strip() and not line.startswith("#"):
             break
         header.append(line + "\n")
     ordered = dict(sorted(entries.items(), key=lambda item: item[0].lower()))
-    body = yaml.safe_dump({"defaults": {"policy": default}, "repositories": ordered},
+    body = yaml.safe_dump({"defaults": {**defaults, "policy": default},
+                           "repositories": ordered},
                           sort_keys=False, default_flow_style=False)
     return "".join(header) + body
 
@@ -271,12 +272,17 @@ def apply_panel(body: str, config_text: str, inventory: dict, *, owner: str,
     entries = dict(raw["repositories"])
     spelling = {name.lower(): name for name in entries}
 
-    def write(key: str, value: dict | None) -> None:
+    def write(key: str, policy: str, *, removable: bool, private: bool = False) -> None:
+        """Set only the entry's policy; drop the entry only when nothing else is in it."""
         name = spelling.get(key, known[key].name)
-        if value is None:
+        entry = dict(entries.get(name) or {})
+        if removable and not set(entry) - ({"policy", "private"} if private else {"policy"}):
             entries.pop(name, None)
-        else:
-            entries[name] = value
+            return
+        entry["policy"] = policy
+        if private:
+            entry["private"] = True
+        entries[name] = entry
 
     for key, row in known.items():
         if row.visibility != "public":
@@ -286,18 +292,18 @@ def apply_panel(body: str, config_text: str, inventory: dict, *, owner: str,
             if new_default == old_default:
                 continue
             policy = row.policy
-        write(key, {"policy": policy} if policy != new_default else None)
+        write(key, policy, removable=policy == new_default)
     for key, policy in changed.items():
         if known[key].visibility != "private":
             continue
         if policy == "monitor":
-            write(key, None)
+            write(key, policy, removable=True, private=True)
             continue
         if instance_public:
             return ApplyResult(None, [], _PRIVATE_WRITE_ERROR)
-        write(key, {"policy": policy, "private": True})
+        write(key, policy, removable=False, private=True)
 
-    new_text = _serialize(config_text, new_default, entries)
+    new_text = _serialize(config_text, raw["defaults"], new_default, entries)
     try:
         _load_text(new_text, owner=owner)
     except ConfigError as exc:

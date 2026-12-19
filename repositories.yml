@@ -3,6 +3,8 @@
 # issue (see docs/SETUP.md). You can also edit this file by hand:
 # policies are monitor, auto-sync, or ignore; private forks also need
 # private: true before they can auto-sync.
+# workflow_changes sets how changes to workflow files are handled: review,
+# allow, or block. review is the default, and a per-fork entry overrides it.
 defaults:
   policy: monitor
 

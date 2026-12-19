@@ -119,6 +119,13 @@ class MonitorWorkflowTests(unittest.TestCase):
         self.assertIn("--instance-public", inventory["run"])
         self.assertIn("--output reports/latest.json", inventory["run"])
 
+    def test_monitor_passes_probe_failure_flag(self):
+        inventory = self.steps["Read-only inventory and comparison"]
+        self.assertEqual(inventory["env"]["INSTANCE_PROBE_FAILED"],
+                         "${{ steps.visibility.outputs.probe_failed }}")
+        self.assertIn('if [ "$INSTANCE_PROBE_FAILED" = "true" ]', inventory["run"])
+        self.assertIn("--instance-probe-failed", inventory["run"])
+
     def test_publish_refreshes_panel_last(self):
         steps = self.workflow["jobs"]["publish_inventory"]["steps"]
         last = steps[-1]

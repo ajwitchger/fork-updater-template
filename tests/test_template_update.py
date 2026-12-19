@@ -186,6 +186,40 @@ class PrepareUpdateTests(RepoCase):
         self.assertEqual(self.branches(), "")
         self.assertEqual(git(self.copy, "status", "--porcelain"), "")
 
+    def readme_repos(self):
+        lines = [f"line {n}\n" for n in range(1, 21)]
+        files = dict(BASE_FILES, **{"README.md": "".join(lines)})
+        self.template = self.init_repo("readme-template", files)
+        self.copy = self.init_repo("readme-copy", files, "Initial commit")
+        return lines
+
+    def test_restructured_readme_merges_when_copy_did_not_edit_it(self):
+        lines = self.readme_repos()
+        restructured = "# Title\n\n" + "".join(reversed(lines))
+        self.edit(self.template, {"README.md": restructured})
+        self.edit(self.copy, {"NOTES.md": "mine\n"})
+        result = self.update()
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(self.show("template-update", "README.md") + "\n", restructured)
+
+    def test_non_overlapping_readme_edits_merge(self):
+        lines = self.readme_repos()
+        self.edit(self.copy, {"README.md": "".join(["mine\n", *lines[1:]])})
+        self.edit(self.template, {"README.md": "".join([*lines[:-1], "theirs\n"])})
+        result = self.update()
+        self.assertEqual(result.status, "ready")
+        merged = self.show("template-update", "README.md").splitlines()
+        self.assertEqual((merged[0], merged[-1]), ("mine", "theirs"))
+
+    def test_overlapping_readme_edits_stop_without_branch(self):
+        lines = self.readme_repos()
+        self.edit(self.copy, {"README.md": "".join([*lines[:9], "mine\n", *lines[10:]])})
+        self.edit(self.template, {"README.md": "".join([*lines[:9], "theirs\n", *lines[10:]])})
+        result = self.update()
+        self.assertEqual(result.status, "conflict")
+        self.assertEqual(result.conflicts, ("README.md",))
+        self.assertEqual(self.branches(), "")
+
     def test_no_base_found_falls_back_to_empty_tree(self):
         files = dict(BASE_FILES, **{"README.md": "mine\n",
                                     ".github/workflows/monitor.yml": "mine\n",

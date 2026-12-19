@@ -22,8 +22,9 @@ def inventory(*entries):
     return {"owner": OWNER, "repositories": list(entries)}
 
 
-def config_text(default="monitor", entries=None, header=""):
-    data = {"defaults": {"policy": default}, "repositories": entries or {}}
+def config_text(default="monitor", entries=None, header="", defaults_extra=None):
+    data = {"defaults": {"policy": default, **(defaults_extra or {})},
+            "repositories": entries or {}}
     return header + yaml.safe_dump(data, sort_keys=False, default_flow_style=False)
 
 
@@ -215,6 +216,80 @@ class ApplyPanelTests(unittest.TestCase):
             f"{OWNER}/MixedCase": {"policy": "auto-sync"},
             f"{OWNER}/other": {"policy": "ignore"},
         })
+
+    def test_defaults_workflow_changes_survives_fork_flip_and_default_flip(self):
+        for mode in ("allow", "block"):
+            with self.subTest(mode=mode):
+                text = config_text(defaults_extra={"workflow_changes": mode})
+                inv = inventory(entry("a"))
+                flipped = apply(tick(render(text, inv), "a", auto=True), text, inv)
+                self.assertIsNone(flipped.error)
+                data = yaml.safe_load(flipped.new_text)
+                self.assertEqual(data["defaults"],
+                                 {"policy": "monitor", "workflow_changes": mode})
+                self.assertEqual(data["repositories"], {f"{OWNER}/a": {"policy": "auto-sync"}})
+                result = apply(tick_default(render(text, inv), True), text, inv)
+                self.assertIsNone(result.error)
+                data = yaml.safe_load(result.new_text)
+                self.assertEqual(data["defaults"],
+                                 {"policy": "auto-sync", "workflow_changes": mode})
+                self.assertEqual(data["repositories"], {f"{OWNER}/a": {"policy": "monitor"}})
+
+    def test_fork_flip_keeps_per_fork_workflow_changes(self):
+        text = config_text(entries={f"{OWNER}/a": {"policy": "auto-sync",
+                                                   "workflow_changes": "block"}})
+        inv = inventory(entry("a"))
+        result = apply(tick(render(text, inv), "a", auto=False, ignore=True), text, inv)
+        self.assertIsNone(result.error)
+        self.assertEqual(repositories(result), {
+            f"{OWNER}/a": {"policy": "ignore", "workflow_changes": "block"}})
+
+    def test_unticking_to_default_keeps_entry_that_has_workflow_changes(self):
+        text = config_text(entries={f"{OWNER}/a": {"policy": "auto-sync",
+                                                   "workflow_changes": "allow"}})
+        inv = inventory(entry("a"))
+        result = apply(tick(render(text, inv), "a", auto=False), text, inv)
+        self.assertIsNone(result.error)
+        self.assertEqual(repositories(result), {
+            f"{OWNER}/a": {"policy": "monitor", "workflow_changes": "allow"}})
+
+    def test_default_flip_keeps_mode_only_entry_matching_new_default(self):
+        text = config_text(entries={f"{OWNER}/a": {"policy": "auto-sync",
+                                                   "workflow_changes": "allow"},
+                                    f"{OWNER}/b": {"policy": "auto-sync"}})
+        inv = inventory(entry("a"), entry("b"), entry("c"))
+        result = apply(tick_default(render(text, inv), True), text, inv)
+        self.assertIsNone(result.error)
+        self.assertEqual(repositories(result), {
+            f"{OWNER}/a": {"policy": "auto-sync", "workflow_changes": "allow"},
+            f"{OWNER}/c": {"policy": "monitor"},
+        })
+
+    def test_private_monitor_fork_keeps_workflow_changes_through_tick_and_untick(self):
+        text = config_text(entries={f"{OWNER}/p": {"policy": "monitor", "private": True,
+                                                   "workflow_changes": "block"}})
+        inv = inventory(entry("p", "private"))
+        ticked = apply(tick(render(text, inv), "p", auto=True), text, inv)
+        self.assertIsNone(ticked.error)
+        self.assertEqual(repositories(ticked), {
+            f"{OWNER}/p": {"policy": "auto-sync", "private": True,
+                           "workflow_changes": "block"}})
+        unticked = apply(tick(render(ticked.new_text, inv), "p", auto=False),
+                         ticked.new_text, inv)
+        self.assertIsNone(unticked.error)
+        self.assertEqual(repositories(unticked), {
+            f"{OWNER}/p": {"policy": "monitor", "private": True,
+                           "workflow_changes": "block"}})
+
+    def test_keeps_header_with_blank_line_between_comment_blocks(self):
+        header = "# first block\n# still first\n\n# second block\n\n"
+        text = config_text(header=header)
+        inv = inventory(entry("a"))
+        result = apply(tick_default(render(text, inv), True), text, inv)
+        self.assertIsNone(result.error)
+        expected = config_text(default="auto-sync", header=header,
+                               entries={f"{OWNER}/a": {"policy": "monitor"}})
+        self.assertEqual(result.new_text, expected)
 
     def test_no_change_returns_none(self):
         text = config_text()

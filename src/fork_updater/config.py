@@ -7,6 +7,8 @@ import yaml
 
 
 POLICIES = frozenset({"monitor", "auto-sync", "ignore"})
+WORKFLOW_MODES = frozenset({"review", "allow", "block"})
+DEFAULT_WORKFLOW_MODE = "review"
 
 
 class ConfigError(ValueError):
@@ -36,19 +38,40 @@ _UniqueLoader.add_constructor(
 class RepoPolicy:
     policy: str = "monitor"
     private: bool = False
+    workflow_changes: str = DEFAULT_WORKFLOW_MODE
 
 
 @dataclass(frozen=True)
 class Config:
     default_policy: str
     policies: dict[str, RepoPolicy]
+    default_workflow_changes: str = DEFAULT_WORKFLOW_MODE
 
     def for_repo(self, full_name: str) -> RepoPolicy:
-        return self.policies.get(full_name.lower(), RepoPolicy(self.default_policy))
+        listed = self.policies.get(full_name.lower())
+        if listed is not None:
+            return listed
+        return RepoPolicy(self.default_policy,
+                          workflow_changes=self.default_workflow_changes)
+
+    def discovered_private_policy(self, full_name: str) -> RepoPolicy:
+        """Policy for a discovered private fork: listed entry, else read-only monitor."""
+        listed = self.policies.get(full_name.lower())
+        if listed is not None:
+            return listed
+        return RepoPolicy("monitor", private=True,
+                          workflow_changes=self.default_workflow_changes)
 
     def private_auto_sync_repositories(self) -> tuple[str, ...]:
         return tuple(sorted(name for name, policy in self.policies.items()
                             if policy.private and policy.policy == "auto-sync"))
+
+
+def _workflow_mode(value, where: str) -> str:
+    if not isinstance(value, str) or value not in WORKFLOW_MODES:
+        raise ConfigError(f"workflow_changes for {where} must be one of "
+                          f"{', '.join(sorted(WORKFLOW_MODES))}")
+    return value
 
 
 def load_config(path: str | Path, *, owner: str) -> Config:
@@ -59,9 +82,12 @@ def load_config(path: str | Path, *, owner: str) -> Config:
     if not isinstance(raw, dict) or set(raw) != {"defaults", "repositories"}:
         raise ConfigError("expected only 'defaults' and 'repositories' mappings")
     defaults = raw["defaults"]
-    if (not isinstance(defaults, dict) or set(defaults) != {"policy"} or
+    if (not isinstance(defaults, dict) or "policy" not in defaults or
+            set(defaults) - {"policy", "workflow_changes"} or
             defaults["policy"] not in {"monitor", "auto-sync"}):
         raise ConfigError("default public-fork policy must be 'monitor' or 'auto-sync'")
+    default_mode = _workflow_mode(defaults.get("workflow_changes", DEFAULT_WORKFLOW_MODE),
+                                  "defaults")
     entries = raw["repositories"]
     if not isinstance(entries, dict):
         raise ConfigError("'repositories' must be a mapping")
@@ -72,14 +98,17 @@ def load_config(path: str | Path, *, owner: str) -> Config:
         repository_owner, name = full_name.split("/")
         if repository_owner.lower() != owner.lower() or not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
             raise ConfigError(f"repository must belong to {owner}: {full_name}")
-        if not isinstance(entry, dict) or set(entry) - {"policy", "private"}:
+        if not isinstance(entry, dict) or set(entry) - {"policy", "private", "workflow_changes"}:
             raise ConfigError(f"invalid configuration for {full_name}")
         policy = entry.get("policy")
         private = entry.get("private", False)
         if policy not in POLICIES or type(private) is not bool:
             raise ConfigError(f"invalid policy or private flag for {full_name}")
+        mode = (_workflow_mode(entry["workflow_changes"], full_name)
+                if "workflow_changes" in entry else default_mode)
         key = full_name.lower()
         if key in policies:
             raise ConfigError(f"duplicate repository (case-insensitive): {full_name}")
-        policies[key] = RepoPolicy(policy=policy, private=private)
-    return Config(default_policy=defaults["policy"], policies=policies)
+        policies[key] = RepoPolicy(policy=policy, private=private, workflow_changes=mode)
+    return Config(default_policy=defaults["policy"], policies=policies,
+                  default_workflow_changes=default_mode)
