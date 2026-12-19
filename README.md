@@ -1,8 +1,13 @@
 # fork-updater
 
-Keep your GitHub forks in view, and sync them safely when you choose to.
+**Keep your GitHub forks in view. Choose which ones to sync.**
 
-## Fork dashboard
+A daily, read-only monitor tracks your GitHub forks. Guarded synchronization
+updates only the forks you opt in, using fast-forward pushes.
+
+[Get started](docs/SETUP.md) · [How it works](docs/HOW-IT-WORKS.md) · [Monitor runs](../../actions/workflows/monitor.yml) · [Sync runs](../../actions/workflows/sync.yml)
+
+## Your fork dashboard
 
 The dashboard is generated automatically from scheduled monitor and guarded
 synchronization reports. It reflects the **last published observations**, not a
@@ -39,6 +44,8 @@ sole source of explicit policy overrides and private-fork sync opt-ins.
 - **Control panel.** Tick boxes in one pinned issue to change fork policies. No file editing needed.
 - **Dashboard.** Status images and an inventory refresh after each run.
 
+_All from a free GitHub Account!_
+
 Schedules run in UTC unless the workflow sets a `timezone:` line; step 6 of [docs/SETUP.md](docs/SETUP.md) explains how to change it.
 
 ## Why it's safe
@@ -50,9 +57,13 @@ Schedules run in UTC unless the workflow sets a `timezone:` line; step 6 of [doc
 - Private forks are never synced without an explicit opt-in.
 - This repository is never a sync target.
 
-## Set up your own copy
+## Get started
 
-Use this repository as a template, then follow the guided steps in [docs/SETUP.md](docs/SETUP.md).
+Use this repository as a template, then follow the guided steps in [setup guide](docs/SETUP.md) to configure.
+
+Let the daily monitor discover your forks, then use the control panel (under Issues) to opt selected forks into sync.
+
+Additional tools are also available to run from the Actions tab as GitHub workflows.
 
 ### Update from template
 
@@ -75,5 +86,9 @@ MIT. See [LICENSE](LICENSE).
 
 ## Learn more
 
-- [docs/SETUP.md](docs/SETUP.md): guided setup, control panel, and troubleshooting.
-- [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): configuration, synchronization safety, reports, and local checks.
+- [Get started](docs/SETUP.md): guided setup, control panel, and troubleshooting.
+- [How it works](docs/HOW-IT-WORKS.md): configuration, synchronization safety, reports, and local checks.
+- [Monitor runs](.github/workflows/monitor.yml): detailed report of all your forks, updated daily.
+- [Sync runs](.github/workflows/sync.yml): guarded fork sync for the daily runs.
+- [Check setup](.github/workflows/check-setup.yml): validate your configuration.
+- [Get updates](.github/workflows/update-from-template.yml): safely apply new updates from the template without affecting your configuration.
