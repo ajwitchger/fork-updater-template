@@ -324,7 +324,19 @@ class MonitorTests(unittest.TestCase):
         _, _, _, text, _ = self.run_two_forks(
             [SyncHeld("fork held for review: workflows changed"),
              SyncBlocked("non-fast-forward")])
-        self.assertIn("nothing was pushed to them; see the table for the other forks.", text)
+        self.assertIn("nothing was pushed to them; see the table for details.", text)
+        self.assertNotIn("other forks synced normally", text)
+
+    def test_apply_summary_does_not_count_a_diverged_fork_as_synced(self):
+        with patch.object(FakeAPI, "compare", side_effect=[
+            {"status": "behind", "ahead_by": 0, "behind_by": 2},
+            {"status": "diverged", "ahead_by": 1, "behind_by": 2},
+        ]):
+            code, report, _, text, push = self.run_two_forks([SyncHeld("held")])
+        self.assertEqual(code, 0)
+        self.assertEqual(report["review_needed"], 1)
+        push.assert_called_once()
+        self.assertIn("| example-user/b | diverged |", text)
         self.assertNotIn("other forks synced normally", text)
 
     def test_real_failures_still_exit_one_next_to_a_held_fork(self):

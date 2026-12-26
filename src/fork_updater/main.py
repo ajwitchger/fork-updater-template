@@ -286,14 +286,12 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
                     "blocked, or errored. Inventory completed; no writes were attempted.\n"
                 )
             elif only_auto_sync and held_count:
-                others_failed = any(item["status"] in REVIEW_STATUSES - {NEEDS_REVIEW}
-                                    for item in report["repositories"])
                 if not apply_sync:
                     outcome = "no writes were attempted"
-                elif others_failed:
-                    outcome = "nothing was pushed to them; see the table for the other forks"
-                else:
+                elif set(counts) == {NEEDS_REVIEW, "synced"}:
                     outcome = "nothing was pushed to them; other forks synced normally"
+                else:
+                    outcome = "nothing was pushed to them; see the table for details"
                 stream.write(f"- **Held for review:** {held_count} forks change "
                              f"workflows; {outcome}.\n")
             stream.write("\n| Fork | Status | Ahead | Behind | Detail |\n")
