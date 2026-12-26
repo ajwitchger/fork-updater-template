@@ -215,11 +215,13 @@ repository, to choose what sync does when upstream changed
 
 The sync token asks for Workflows: write first and falls back to a token
 without it when the App lacks that permission. The code, not the token,
-enforces `review` and `block`. Only `allow` needs the App to have Workflows:
-write to push. An App set up from this guide already has it. A stricter setup
-(an App without Workflows) keeps working in `review` and `block`. A refused
-`allow` push is reported as "App lacks Workflows: write". Administration: read
-stays because `block` needs it to see whether Actions are enabled.
+enforces `review` and `block`. A workflow-file push needs the App to have
+Workflows: write: always under `allow`, and under `block` on forks with Actions
+disabled. An App set up from this guide already has it. A stricter setup (an
+App without Workflows) keeps working in `review` and `block` for forks whose
+upstream does not touch workflows. A refused push is reported as "App lacks
+Workflows: write". Administration: read stays because `block` needs it to see
+whether Actions are enabled.
 
 A **preview-fetch** run fetches upstream and never pushes. In `block` mode it
 can predict a dry run where a real run would be blocked, because it skips the
@@ -328,7 +330,7 @@ second has one row for each result sync can report.
 | Panel change not applied | The edit wasn't made by the repository owner, the run hadn't finished yet, or an error comment says why. | Read the comment on the panel issue. Tick again on the refreshed panel, after any run in progress finishes. |
 | Panel not pinned | GitHub pinning is best-effort and can fail. | Nothing is wrong. Use the `fork-control-panel` label filter in Issues, or pin the issue by hand. |
 | Update permissions | The App (or the separate update App) can't get Workflows and Pull requests permissions on this repository. If only one of `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY` is set, that is reported too. | In the App's settings under Permissions, set Workflows: read & write and Pull requests: read & write. If you set the App up before these were added, open the App's installation page and accept the new permissions; until you do, the old ones stay in effect. For a partly set update App, set both the variable and the secret, or remove both. |
-| Workflow sync permission | `workflow_changes` is `allow` for a fork, but the App can't get Workflows: write. | In the App's settings under Permissions, set Workflows: read & write, then accept the new permissions on the installation page. Or set `workflow_changes` to `review` or `block`. |
+| Workflow sync permission | `workflow_changes` is `allow` for a fork, but the App can't get Workflows: write. | In the App's settings under Permissions, set Workflows: read & write, then accept the new permissions on the installation page. Or set `workflow_changes` to `review`. |
 | Update from template stopped: conflicts | The template and your copy changed the same lines. Nothing was pushed. | Follow [Update from the template by hand](#update-from-the-template-by-hand). |
 | Update from template reports conflicts in files you never changed | You squash- or rebase-merged an earlier update pull request. The template commit it merged is no longer in your history, so the next run can't tell where it left off. | Run the workflow again with the **merge_base** input set to the template commit you last merged. The earlier pull request's description shows it as "Template commit", and the run summary prints the merge base it used. Merge future update pull requests with **Create a merge commit**. |
 | Update from template: not created from a template | This repository wasn't created from a template, so GitHub has no template to read. | Run the workflow again and set the **template** input to `owner/name` of the template. |
@@ -343,7 +345,8 @@ The rest follow.
 | Result | What it means | Fix |
 |---|---|---|
 | `needs review` | Upstream changed `.github/workflows/` and `workflow_changes` is `review`, so nothing was pushed. | Sync the fork yourself, or set `workflow_changes` to `allow` for it (see step 10). |
-| `workflow update refused` | The push was refused without the Workflows permission. App lacks Workflows: write. | Give the App Workflows: write, or set `workflow_changes` to `review` or `block`. |
+| `upstream comparison unavailable` (404) | GitHub cannot resolve a repository or branch with the current token. The monitor reports `unavailable`. Guarded sync reports `blocked`, skips the fork and fails the run. | Verify both default branches and upstream access. A token scoped to your fork may lack access to a private parent in another account. Keep auto-sync enabled to retry daily, or sync manually with authorized access. |
+| `workflow update refused` | The push was refused without the Workflows permission. App lacks Workflows: write. | Give the App Workflows: write (also needed for `block` on forks with Actions disabled), or set `workflow_changes` to `review`. |
 | `protected branch refused the push` (GH006) | Branch protection on the fork rejected the push. | Let the App bypass branch protection on the fork, or sync it manually. |
 | `fork branch moved during sync` (fetch first, non-fast-forward) | The fork changed while sync ran. | Re-run later. Sync never force-pushes. |
 | `authentication failed` | Git couldn't sign in to the fork. | Check the App is installed on this fork with Contents: write. |

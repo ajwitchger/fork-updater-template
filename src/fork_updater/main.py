@@ -95,10 +95,14 @@ def inspect(full_name, policy, api, *, apply_sync=False, monitor_only=False,
                     else "blocked",
                     "reason": str(exc)}
         except CompareUnavailable as exc:
+            reason = str(exc)
+            if fork.get("private") and parent.get("private"):
+                reason += ("; verify both branches and App access to the private upstream. "
+                           "Fork access alone may be insufficient")
             return {**item,
                     "status": "unavailable" if monitor_only or policy.policy != "auto-sync"
                     else "blocked",
-                    "reason": str(exc)}
+                    "reason": reason}
         item.update(info)
         if info["status"] == "behind" and policy.policy == "auto-sync":
             if fetch_only:
@@ -143,8 +147,9 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
     if instance_probe_failed:
         # An unreadable visibility is treated as public for every write path.
         instance_public = True
-    if instance_public:
-        # A public instance repo must never read or write private forks.
+    if instance_public and (not only_auto_sync or instance_probe_failed):
+        # Disable private discovery. A confirmed public instance still needs
+        # the scoped client for public pushes. sync_targets excludes private forks.
         app_api = None
     if instance_probe_failed:
         private_blocker = "could not read instance visibility"
@@ -281,8 +286,12 @@ def run(config_path, *, owner, apply_sync=False, only_auto_sync=False,
                     "blocked, or errored. Inventory completed; no writes were attempted.\n"
                 )
             elif only_auto_sync and held_count:
-                outcome = ("nothing was pushed to them; other forks synced normally"
-                           if apply_sync else "no writes were attempted")
+                if not apply_sync:
+                    outcome = "no writes were attempted"
+                elif set(counts) == {NEEDS_REVIEW, "synced"}:
+                    outcome = "nothing was pushed to them; other forks synced normally"
+                else:
+                    outcome = "nothing was pushed to them; see the table for details"
                 stream.write(f"- **Held for review:** {held_count} forks change "
                              f"workflows; {outcome}.\n")
             stream.write("\n| Fork | Status | Ahead | Behind | Detail |\n")

@@ -82,10 +82,12 @@ def load_config(path: str | Path, *, owner: str) -> Config:
     if not isinstance(raw, dict) or set(raw) != {"defaults", "repositories"}:
         raise ConfigError("expected only 'defaults' and 'repositories' mappings")
     defaults = raw["defaults"]
-    if (not isinstance(defaults, dict) or "policy" not in defaults or
-            set(defaults) - {"policy", "workflow_changes"} or
-            defaults["policy"] not in {"monitor", "auto-sync"}):
+    if not isinstance(defaults, dict) or defaults.get("policy") not in {"monitor", "auto-sync"}:
         raise ConfigError("default public-fork policy must be 'monitor' or 'auto-sync'")
+    unknown = sorted(map(str, set(defaults) - {"policy", "workflow_changes"}))
+    if unknown:
+        raise ConfigError(f"unknown key(s) under defaults: {', '.join(unknown)}; "
+                          "allowed keys are policy, workflow_changes")
     default_mode = _workflow_mode(defaults.get("workflow_changes", DEFAULT_WORKFLOW_MODE),
                                   "defaults")
     entries = raw["repositories"]

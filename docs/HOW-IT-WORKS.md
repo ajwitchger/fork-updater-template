@@ -29,7 +29,7 @@ repositories:
     workflow_changes: allow
 ~~~
 
-`workflow_changes` controls what happens when the pending upstream range touches `.github/workflows/`. It can be set under `defaults` and overridden per fork. `review` (the default) holds the whole fork: nothing is pushed, the status is `needs review`, and the run exits 0. `allow` pushes the update without an Actions check, and needs the App to have **Workflows: write**. `block` keeps the older behavior: it checks the fork's Actions enablement and blocks the update when Actions are enabled or unverifiable.
+`workflow_changes` controls what happens when the pending upstream range touches `.github/workflows/`. It can be set under `defaults` and overridden per fork. `review` (the default) holds the whole fork: nothing is pushed, the status is `needs review`, and the run exits 0. `allow` pushes the update without an Actions check, and needs the App to have **Workflows: write**. `block` checks the fork's Actions enablement: it pushes workflow changes only to forks with Actions disabled, and reports `blocked` when Actions are enabled or unverifiable. Both `allow` and `block` need the App to have **Workflows: write** for the push to succeed.
 
 Valid policies are `monitor`, `auto-sync`, and `ignore`. The default public-fork policy can be `auto-sync` or `monitor`; automatically discovered private forks use `monitor` unless explicitly overridden with a `private: true` entry. Only `private: true` plus `policy: auto-sync` authorizes private sync. Archived forks are skipped. This repository itself is never a sync target, even when it is a fork. Invalid configuration fails validation. Sync permission is independently restricted by the App installation and short-lived token.
 
@@ -65,9 +65,9 @@ The synchronization implementation:
 4. Push the upstream commit with an ordinary non-force Git push. A competing branch update is rejected. Never force-push, rebase, merge, or rewrite commits.
 5. Preserve per-fork failures. On an API rate-limit response, stop processing immediately without retrying. The next daily run rechecks live repository state.
 
-The sync token is minted in two steps. The first requests Contents: write, Administration: read, and Workflows: write; if that fails (for example the App lacks Workflows), a fallback step mints the same token without Workflows: write. The code, not the token, enforces `review` and `block`; the token only determines whether a workflow-file push can succeed under `allow`. `python -m fork_updater --print-sync-allow` reports whether any target uses `allow`; only Check setup uses it, to decide whether to probe the Workflows permission.
+The sync token is minted in two steps. The first requests Contents: write, Administration: read, and Workflows: write; if that fails (for example the App lacks Workflows), a fallback step mints the same token without Workflows: write. The code, not the token, enforces `review` and `block`; the token determines whether any workflow-file push succeeds, under `allow` and under `block` on forks with Actions disabled. A refused push is reported as "App lacks Workflows: write". `python -m fork_updater --print-sync-allow` reports whether any target uses `allow`; only Check setup uses it, to decide whether to probe the Workflows permission.
 
-App-authenticated pushes may trigger workflows you have deliberately enabled on destination forks. The guard covers workflow-file changes, not all third-party automations or code consumed by existing workflows. Review the App's **Workflows** permission boundary separately rather than silently expanding it.
+App-authenticated pushes may trigger workflows you have deliberately enabled on destination forks. The guard covers workflow-file changes, not all third-party automations or code consumed by existing workflows. The setup guide asks for **Workflows: write**, and that permission applies to every repository the App is installed on, so install the App only on the repositories you need.
 
 ## Dashboard and inventory
 
