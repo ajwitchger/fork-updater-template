@@ -29,8 +29,8 @@ _FALLBACK_EXCERPT = 120
 _CLASSIFIERS = (
     (re.compile(r"without [`'\"]?workflows[`'\"]? permission"),
      "workflow update refused",
-     "App lacks Workflows: write (needed for allow; otherwise set "
-     "workflow_changes to review or block)"),
+     "App lacks Workflows: write (needed for allow and for block on forks "
+     "with Actions disabled; otherwise set workflow_changes to review)"),
     (re.compile(r"gh006|protected branch"),
      "protected branch refused the push",
      "let the App bypass branch protection on the fork, or sync it manually"),

@@ -99,7 +99,7 @@ def _workflow_allow(credentials: bool, sync_allow: bool,
         "Workflows permission",
         "In the App's settings under Permissions, set Workflows: Read and "
         "write, then accept the new permissions on the App's installation "
-        "page. Or set workflow_changes to review or block.")
+        "page. Or set workflow_changes to review.")
 
 
 def evaluate(*, owner: str, repository: str, has_client_id: bool,

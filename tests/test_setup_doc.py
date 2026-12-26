@@ -134,7 +134,7 @@ class SetupDocTests(unittest.TestCase):
         for text in ("workflow_changes", "`review` (the default)", "`allow`",
                      "`block`", "needs review", "Workflows: write first",
                      "The code, not the token, enforces `review` and `block`",
-                     "Only `allow` needs the App to have Workflows: write",
+                     "A workflow-file push needs the App to have Workflows: write",
                      "App lacks Workflows: write", "Administration: read stays",
                      "that fork's secrets", "preview-fetch",
                      "README in your copy can conflict"):

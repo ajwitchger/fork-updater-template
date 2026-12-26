@@ -35,6 +35,24 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(result.private_auto_sync_repositories(),
                          ("example-user/private-one",))
 
+    def test_unknown_defaults_key_is_named_in_error(self):
+        with self.assertRaises(ConfigError) as caught:
+            self.parse("defaults:\n  policy: auto-sync\n  workflow_change: allow\n"
+                       "repositories: {}\n")
+        message = str(caught.exception)
+        self.assertIn("workflow_change", message)
+        self.assertIn("policy, workflow_changes", message)
+        self.assertNotIn("must be 'monitor'", message)
+
+    def test_missing_default_policy_keeps_policy_message(self):
+        with self.assertRaisesRegex(ConfigError, "must be 'monitor' or 'auto-sync'"):
+            self.parse("defaults:\n  workflow_changes: allow\nrepositories: {}\n")
+
+    def test_valid_defaults_keys_pass(self):
+        result = self.parse("defaults:\n  policy: monitor\n  workflow_changes: block\n"
+                            "repositories: {}\n")
+        self.assertEqual(result.default_policy, "monitor")
+
     def test_invalid_or_broad_defaults_rejected(self):
         for source in (
             "defaults:\n  policy: ignore\nrepositories: {}\n",

@@ -242,8 +242,9 @@ class ClassificationTests(unittest.TestCase):
 
     def test_workflow_refusal_hint_names_the_fix(self):
         message = self.blocked(self.CASES[3][0])
-        self.assertIn("needed for allow", message)
-        self.assertIn("workflow_changes to review or block", message)
+        self.assertIn("needed for allow and for block on forks with Actions disabled", message)
+        self.assertIn("otherwise set workflow_changes to review)", message)
+        self.assertNotIn("review or block", message)
 
     def test_unrecognized_error_falls_back_to_redacted_excerpt(self):
         stderr = "\n".join(f"odd failure line {n}" for n in range(6))

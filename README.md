@@ -7,7 +7,7 @@ updates only the forks you opt in, using fast-forward pushes.
 
 [Get started](docs/SETUP.md) · [How it works](docs/HOW-IT-WORKS.md) · [Monitor runs](../../actions/workflows/monitor.yml) · [Sync runs](../../actions/workflows/sync.yml)
 
-## Your fork dashboard
+## Fork dashboard
 
 The dashboard is generated automatically from scheduled monitor and guarded
 synchronization reports. It reflects the **last published observations**, not a
@@ -44,22 +44,20 @@ sole source of explicit policy overrides and private-fork sync opt-ins.
 - **Control panel.** Tick boxes in one pinned issue to change fork policies. No file editing needed.
 - **Dashboard.** Status images and an inventory refresh after each run.
 
-_All from a free GitHub Account!_
-
 Schedules run in UTC unless the workflow sets a `timezone:` line; step 6 of [docs/SETUP.md](docs/SETUP.md) explains how to change it.
 
 ## Why it's safe
 
-- Every fork is **monitor-only** until you opt it in.
+- A fresh template copy starts with every fork **monitor-only**. Check `repositories.yml` for your current defaults.
 - Sync is **fast-forward only**, with an ordinary non-force push. Nothing is rebased, merged, or rewritten.
 - Updates that change `.github/workflows/` are held as needs review by default (config key `workflow_changes`, values `review`, `allow`, `block`; default `review`). `allow` pushes them without checking Actions, `block` pushes them only when Actions are disabled on the fork, and GitHub may still reject a push. See [How it works](docs/HOW-IT-WORKS.md).
 - Write tokens are **scoped to the exact forks** being synced; the monitor's token is read-only and cannot push. All tokens expire after the job.
 - Private forks are never synced without an explicit opt-in.
 - This repository is never a sync target.
 
-## Get started
+## Set up your own copy
 
-Use this repository as a template, then follow the guided steps in [setup guide](docs/SETUP.md) to configure.
+Use this repository as a template, then follow the [setup guide](docs/SETUP.md).
 
 Let the daily monitor discover your forks, then use the control panel (under Issues) to opt selected forks into sync.
 
@@ -88,7 +86,7 @@ MIT. See [LICENSE](LICENSE).
 
 - [Get started](docs/SETUP.md): guided setup, control panel, and troubleshooting.
 - [How it works](docs/HOW-IT-WORKS.md): configuration, synchronization safety, reports, and local checks.
-- [Monitor runs](.github/workflows/monitor.yml): detailed report of all your forks, updated daily.
-- [Sync runs](.github/workflows/sync.yml): guarded fork sync for the daily runs.
-- [Check setup](.github/workflows/check-setup.yml): validate your configuration.
-- [Get updates](.github/workflows/update-from-template.yml): safely apply new updates from the template without affecting your configuration.
+- [Monitor runs](../../actions/workflows/monitor.yml): detailed report of all your forks, updated daily.
+- [Sync runs](../../actions/workflows/sync.yml): guarded fork sync for the daily runs.
+- [Check setup](../../actions/workflows/check-setup.yml): validate your configuration.
+- [Get updates](../../actions/workflows/update-from-template.yml): safely apply new updates from the template without affecting your configuration.

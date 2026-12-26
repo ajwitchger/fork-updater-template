@@ -320,6 +320,13 @@ class MonitorTests(unittest.TestCase):
                       "nothing was pushed to them; other forks synced normally.", text)
         self.assertNotIn("no writes were attempted", text)
 
+    def test_apply_summary_does_not_claim_normal_sync_when_another_fork_failed(self):
+        _, _, _, text, _ = self.run_two_forks(
+            [SyncHeld("fork held for review: workflows changed"),
+             SyncBlocked("non-fast-forward")])
+        self.assertIn("nothing was pushed to them; see the table for the other forks.", text)
+        self.assertNotIn("other forks synced normally", text)
+
     def test_real_failures_still_exit_one_next_to_a_held_fork(self):
         code, report, _, _, _ = self.run_two_forks(
             [SyncHeld("fork held for review: workflows changed"),
@@ -841,6 +848,35 @@ class PublicInstanceTests(unittest.TestCase):
         targets = sync_targets(config, FakeAPI(), OWNER)
         self.assertEqual([name for name, _, _ in targets],
                          ["example-user/example-fork", "example-user/secret"])
+
+    @patch("fork_updater.main.fast_forward", return_value="synced")
+    def test_public_apply_retains_scoped_client_for_public_fork_only(self, push):
+        app = FakeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            code, report = self.run_case(
+                directory, public_api=FakeAPI(), app_api=app, app_token="t",
+                only_auto_sync=True, apply_sync=True, instance_public=True)
+        self.assertEqual(code, 1)  # The explicit private target stays blocked.
+        self.assertEqual([r["status"] for r in report["repositories"]],
+                         ["synced", "blocked"])
+        push.assert_called_once_with(FORK, FORK["parent"], token="t", api=app,
+                                     workflow_changes="review")
+        self.assertEqual(app.calls, [])
+
+    @patch("fork_updater.main.fast_forward")
+    def test_private_apply_reports_missing_parent_access(self, push):
+        secret = {**self.SECRET, "parent": {**FORK["parent"], "private": True}}
+        app = FakeAPI(repo=secret, compare_error=CompareUnavailable("GitHub 404"))
+        with tempfile.TemporaryDirectory() as directory:
+            code, report = self.run_case(
+                directory, public_api=FakeAPI(public=[]), app_api=app,
+                app_token="t", only_auto_sync=True, apply_sync=True)
+        self.assertEqual(code, 1)
+        record, = report["repositories"]
+        self.assertEqual(record["status"], "blocked")
+        self.assertIn("GitHub 404", record["reason"])
+        self.assertIn("private upstream", record["reason"])
+        push.assert_not_called()
 
     def test_public_instance_blocks_private_auto_sync(self):
         app_api = FakeAPI(repo=self.SECRET)
