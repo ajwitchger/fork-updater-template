@@ -175,6 +175,7 @@ class DashboardWorkflowTests(unittest.TestCase):
         self.assertEqual(monitor["on"]["push"]["branches"], ["main"])
         self.assertIn("src/fork_updater/**", monitor["on"]["push"]["paths"])
         self.assertIn("repositories.yml", monitor["on"]["push"]["paths"])
+        self.assertIn("dashboard.yml", monitor["on"]["push"]["paths"])
         token = next(step for step in monitor["jobs"]["monitor"]["steps"]
                      if step.get("id") == "private_app")
         self.assertEqual(token["with"]["permission-contents"], "read")

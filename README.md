@@ -33,6 +33,9 @@ Change fork policies by ticking boxes in the pinned
 [Fork control panel](../../issues?q=is%3Aissue+is%3Aopen+label%3Afork-control-panel)
 issue. See [docs/SETUP.md](docs/SETUP.md) for how it works.
 
+Change colors, text sizes, columns, labels, and order in `dashboard.yml`. See
+[Customize the dashboard](docs/HOW-IT-WORKS.md#customize-the-dashboard).
+
 The root-level `fork-inventory.json` is **observational only**. It is never
 consulted to authorize synchronization; `repositories.yml` remains the
 sole source of explicit policy overrides and private-fork sync opt-ins.
@@ -67,7 +70,7 @@ Additional tools are also available to run from the Actions tab as GitHub workfl
 
 The **Update from template** workflow pulls later template improvements into
 your copy as a pull request that you review and merge. It keeps your
-`repositories.yml`, inventory, and dashboard images. It needs the App to hold
+`repositories.yml`, `dashboard.yml`, inventory, and dashboard images. It needs the App to hold
 Workflows and Pull requests permissions. App permissions apply to
 every repository the App is installed on, so a leaked key could change workflow
 files in any installed fork; the [setup guide](docs/SETUP.md) covers this risk

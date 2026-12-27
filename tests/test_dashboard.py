@@ -12,10 +12,13 @@ from unittest import mock
 from xml.etree import ElementTree
 
 from fixtures import OWNER
-from fork_updater.dashboard import (
-    ALLOW_ICON, COLORS, empty_inventory, main, merge_inventory, render_inventory,
-    render_overview, render_placeholder_inventory, render_placeholder_overview,
+from fork_updater.dashboard import main
+from fork_updater.dashboard_settings import DEFAULT_SETTINGS
+from fork_updater.dashboard_svg import (
+    ALLOW_ICON, render_inventory, render_overview, render_placeholder_inventory,
+    render_placeholder_overview,
 )
+from fork_updater.inventory import empty_inventory, merge_inventory
 
 
 def sample_report(*, kind="monitor", time="2026-11-01T13:23:00+00:00",
@@ -510,8 +513,9 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(result["sync"]["counts"]["needs-review"], 1)
         image = render_inventory(result)
         self.assertIn("REVIEW REQUIRED  ·  1", image)
-        self.assertIn(COLORS["needs-review"], image)
-        self.assertNotEqual(COLORS["needs-review"], COLORS["blocked"])
+        colors = DEFAULT_SETTINGS.colors
+        self.assertIn(colors.needs_review, image)
+        self.assertNotEqual(colors.needs_review, colors.attention)
 
     def test_icon_appears_only_beside_allow_forks(self):
         records = [
