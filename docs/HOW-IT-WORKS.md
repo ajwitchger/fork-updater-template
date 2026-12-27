@@ -73,6 +73,10 @@ App-authenticated pushes may trigger workflows you have deliberately enabled on 
 
 The root-level `fork-inventory.json` is **observational only**. It is never consulted to authorize synchronization; `repositories.yml` remains the sole source of explicit policy overrides and private-fork sync opt-ins. The publishing jobs have narrowly scoped write permission to this repository to refresh the JSON and SVGs; the monitor and sync jobs retain their separate credential boundaries. A failed or blocked sync can still publish its report. An incomplete discovery does not erase the last complete inventory.
 
+### Read the inventory cards
+
+The section heading gives the status, so each card adds only what the heading does not: the sync policy, how many commits the fork is ahead or behind, and a short note when something needs your attention. Forks are public unless the card or its section says private. A star marks forks that allow workflow changes. The full text behind each note is in `fork-inventory.json` and the run reports.
+
 ### Customize the dashboard
 
 Edit `dashboard.yml` in the root of your copy. Every setting is optional, the file lists them all with their defaults, and **Update from template** never overwrites it. If your copy has no `dashboard.yml`, create one with only the settings you want. Otherwise, remove the `#` in front of a setting to change it:

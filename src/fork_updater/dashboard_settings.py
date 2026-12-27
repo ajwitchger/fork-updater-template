@@ -20,6 +20,8 @@ MAX_TEXT = 200
 EMOJI_JOINER = "\u200d"
 _HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 
+STATUS_TITLE = "Fork Status"
+INVENTORY_TITLE = "Fork Inventory"
 CARD_LABELS = {
     "discovered": "Discovered forks",
     "public": "Public",
@@ -77,7 +79,7 @@ class TextSizes:
 @dataclass(frozen=True)
 class StatusBlock:
     columns: int = _size(3, 1, 4)
-    title: str = "FORK UPDATER  /  STATUS"
+    title: str = STATUS_TITLE
     subtitle: str = field(
         default="Automatically discovered · guarded fast-forward synchronization",
         metadata={"blank": True})
@@ -92,7 +94,7 @@ class StatusBlock:
 @dataclass(frozen=True)
 class InventoryBlock:
     columns: int = _size(2, 1, 3)
-    title: str = "DISCOVERED FORK INVENTORY"
+    title: str = INVENTORY_TITLE
     sections: tuple[str, ...] = tuple(SECTION_LABELS)
     labels: dict[str, str] = field(default_factory=lambda: dict(SECTION_LABELS))
 

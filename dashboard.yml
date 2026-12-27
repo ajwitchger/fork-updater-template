@@ -33,7 +33,7 @@ text_sizes:
 # The status block at the top.
 status:
   #columns: 3  # 1 to 4
-  #title: "FORK UPDATER  /  STATUS"
+  #title: "Fork Status"
   # Use "" to hide this line.
   #subtitle: "Automatically discovered · guarded fast-forward synchronization"
   # Use "" to hide this line.
@@ -57,7 +57,7 @@ status:
 # The fork inventory.
 inventory:
   #columns: 2  # 1 to 3
-  #title: "DISCOVERED FORK INVENTORY"
+  #title: "Fork Inventory"
   # Shown in this order. Leave a name out to hide it.
   #sections:
   #  - private_manual_sync
