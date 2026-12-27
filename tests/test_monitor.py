@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from fork_updater.config import ConfigError, RepoPolicy, load_config
 from fork_updater.github import (CompareUnavailable, GitHub, GitHubError,
                                  GitHubNotFound, NoCommonAncestor, RateLimited)
-from fork_updater.dashboard import empty_inventory, merge_inventory
+from fork_updater.inventory import empty_inventory, merge_inventory
 from fork_updater.main import inspect, main, run, sync_targets
 from fixtures import OWNER
 from fork_updater.statuses import NEEDS_REVIEW, REVIEW_STATUSES

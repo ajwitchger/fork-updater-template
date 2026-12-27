@@ -28,6 +28,7 @@ BASE_FILES = {
     "README.md": "line one\nline two\nline three\n",
     ".github/workflows/monitor.yml": "timezone: UTC\n",
     "repositories.yml": "forks: []\n",
+    "dashboard.yml": "colors:\n",
     "fork-inventory.json": "[]\n",
     "assets/fork-overview.svg": "<svg>overview</svg>\n",
     "assets/fork-inventory.svg": "<svg>inventory</svg>\n",

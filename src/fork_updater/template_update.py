@@ -18,6 +18,7 @@ from .github import GitHub, GitHubError
 
 USER_OWNED_PATHS: tuple[str, ...] = (
     "repositories.yml",
+    "dashboard.yml",
     "fork-inventory.json",
     "assets/fork-overview.svg",
     "assets/fork-inventory.svg",

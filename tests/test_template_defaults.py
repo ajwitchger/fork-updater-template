@@ -5,7 +5,7 @@ from xml.etree import ElementTree
 
 from fixtures import OWNER
 from fork_updater.config import load_config
-from fork_updater.dashboard import (
+from fork_updater.dashboard_svg import (
     PLACEHOLDER_TEXT, render_placeholder_inventory, render_placeholder_overview,
 )
 
@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "template"
 OVERLAY_PATHS = (
     "template/repositories.yml",
+    "template/dashboard.yml",
     "template/assets/fork-overview.svg",
     "template/assets/fork-inventory.svg",
 )

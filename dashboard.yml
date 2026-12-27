@@ -1,0 +1,83 @@
+# Personalize the dashboard images. Template updates never overwrite this file.
+#
+# Every setting is optional. The lines below show the defaults: remove the "#"
+# in front of a setting and change its value. Keep the indentation, and keep
+# colors in quotes. Preview your changes with:
+#   uv run --locked python -m fork_updater.dashboard_preview
+# See "Customize the dashboard" in docs/HOW-IT-WORKS.md for details.
+
+# Each color is used everywhere its role appears.
+colors:
+  #background: "#0b1220"  # behind everything
+  #card: "#172337"  # box fill
+  #border: "#334155"  # outlines
+  #text: "#e2e8f0"  # titles and main text
+  #muted: "#94a3b8"  # secondary text, zero counts, ignored forks
+  #up_to_date: "#34d399"  # also synced and successful
+  #behind: "#fbbf24"
+  #ahead: "#60a5fa"
+  #attention: "#fb923c"  # diverged, blocked, or unavailable
+  #needs_review: "#f472b6"  # held for your review
+  #error: "#f87171"
+  #public: "#38bdf8"
+  #private: "#a78bfa"  # also monitored forks
+  #star: "#fbbf24"  # beside forks that allow workflow changes
+
+# Text sizes in pixels. The defaults match GitHub headings and body text.
+text_sizes:
+  #title: 24  # 12 to 40
+  #section: 20  # 12 to 32
+  #body: 16  # 12 to 24
+  #value: 32  # 16 to 48
+
+# The status block at the top.
+status:
+  #columns: 3  # 1 to 4
+  #title: "FORK UPDATER  /  STATUS"
+  # Use "" to hide this line.
+  #subtitle: "Automatically discovered · guarded fast-forward synchronization"
+  # Use "" to hide this line.
+  #note: "An inventory is informational. Private synchronization always requires explicit policy opt-in."
+  # Shown in this order. Leave a name out to hide it.
+  #cards:
+  #  - discovered
+  #  - public
+  #  - private
+  #  - synced
+  #  - blocked
+  #  - review
+  labels:
+    #discovered: "Discovered forks"
+    #public: "Public"
+    #private: "Private"
+    #synced: "Synced on last run"
+    #blocked: "Sync: blocked/error"
+    #review: "Monitor: review"
+
+# The fork inventory.
+inventory:
+  #columns: 2  # 1 to 3
+  #title: "DISCOVERED FORK INVENTORY"
+  # Shown in this order. Leave a name out to hide it.
+  #sections:
+  #  - private_manual_sync
+  #  - private_needs_check
+  #  - review_required
+  #  - diverged
+  #  - behind
+  #  - ahead
+  #  - recently_synced
+  #  - private_monitor_only
+  #  - up_to_date
+  #  - other
+  labels:
+    #private_manual_sync: "PRIVATE / MANUAL SYNC"
+    #private_needs_check: "PRIVATE / NEEDS CHECK"
+    #review_required: "REVIEW REQUIRED"
+    #diverged: "DIVERGED / NEEDS REVIEW"
+    #behind: "BEHIND UPSTREAM"
+    #ahead: "AHEAD / LOCAL CHANGES"
+    #recently_synced: "RECENTLY SYNCHRONIZED"
+    #private_monitor_only: "PRIVATE / MONITOR ONLY"
+    #up_to_date: "UP TO DATE"
+    #other: "OTHER / MONITORING"

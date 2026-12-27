@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 from .config import ConfigError, RepoPolicy, load_config
+from .dashboard_settings import load_settings
 from .github import CompareUnavailable, GitHub, GitHubError, NoCommonAncestor, RateLimited
 from .owner import resolve_owner
 from .statuses import NEEDS_REVIEW, REVIEW_STATUSES
@@ -339,6 +340,7 @@ def main(argv=None):
         owner = resolve_owner(args.owner)
         if args.check_config:
             load_config(args.config, owner=owner)
+            load_settings()
             print("Configuration valid")
             return 0
         if args.list_auto_sync_repositories:

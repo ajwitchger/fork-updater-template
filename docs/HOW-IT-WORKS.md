@@ -73,6 +73,45 @@ App-authenticated pushes may trigger workflows you have deliberately enabled on 
 
 The root-level `fork-inventory.json` is **observational only**. It is never consulted to authorize synchronization; `repositories.yml` remains the sole source of explicit policy overrides and private-fork sync opt-ins. The publishing jobs have narrowly scoped write permission to this repository to refresh the JSON and SVGs; the monitor and sync jobs retain their separate credential boundaries. A failed or blocked sync can still publish its report. An incomplete discovery does not erase the last complete inventory.
 
+### Customize the dashboard
+
+Edit `dashboard.yml` in the root of your copy. Every setting is optional, the file lists them all with their defaults, and **Update from template** never overwrites it. If your copy has no `dashboard.yml`, create one with only the settings you want. Otherwise, remove the `#` in front of a setting to change it:
+
+~~~yaml
+colors:
+  background: "#ffffff"
+  card: "#f6f8fa"
+  border: "#d1d9e0"
+  text: "#1f2328"
+  muted: "#59636e"
+
+inventory:
+  columns: 1
+  sections: [review_required, diverged, behind, up_to_date]
+  labels:
+    behind: "Updates available"
+~~~
+
+| Group | Settings |
+| --- | --- |
+| `colors` | One color per role, as `"#rgb"` or `"#rrggbb"`. Quotes are required, because YAML treats an unquoted `#` as a comment. |
+| `text_sizes` | `title`, `section`, `body`, and `value`, in pixels. Boxes and spacing adjust to fit. |
+| `status` | `columns` (1 to 4), `title`, `subtitle`, `note`, `cards` (which cards, in order), and `labels` (card names). |
+| `inventory` | `columns` (1 to 3), `title`, `sections` (which sections, in order), and `labels` (section names). |
+
+Leaving a name out of `cards` or `sections` hides it. The inventory heading then says how many forks are not shown, since a hidden section could hold forks that need attention. These settings only change the images, never policies or the inventory data.
+
+Preview a change without waiting for a run, then open `dashboard-preview/index.html`:
+
+~~~bash
+uv run --locked python -m fork_updater.dashboard_preview            # your last inventory
+uv run --locked python -m fork_updater.dashboard_preview --sample   # sample forks in every section
+~~~
+
+The preview folder is ignored by git, because it can show private fork names. When you push `dashboard.yml` to `main`, the Daily fork monitor runs and redraws the images. A misspelled setting or invalid value fails the publishing job with a message that names it. The last published images and inventory stay in place until you fix it, and monitoring and sync still run.
+
+To go beyond these settings, edit the code: `inventory.py` holds the data, `dashboard_settings.py` the settings and defaults, and `dashboard_svg.py` the drawing. Code edits can conflict with template updates.
+
 ## Reports
 
 Status values include identical, behind, ahead, diverged, unrelated, unavailable, needs review, synced, ignored, blocked, and error. A Compare API 404 explicitly stating that branches have no common ancestor is `unrelated` in the read-only inventory; other comparison 404s (missing or inaccessible upstream/branch) are `unavailable`. These are **not** proof that a fork is safe to update. In guarded preview/apply, both cases are `blocked` for auto-sync targets, and the job fails closed. Non-comparison 404s remain errors.

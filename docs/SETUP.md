@@ -240,8 +240,8 @@ When the template improves, pull the changes into your copy:
    off. Nothing merges automatically. Workflow changes from the template run
    on the `template-update` branch before you merge, so you are trusting the
    template's owner.
-3. It keeps your own `repositories.yml`, `fork-inventory.json`,
-   `assets/fork-overview.svg`, and `assets/fork-inventory.svg`, even when the
+3. It keeps your own `repositories.yml`, `dashboard.yml`,
+   `fork-inventory.json`, `assets/fork-overview.svg`, and `assets/fork-inventory.svg`, even when the
    template changed them.
 4. "Already up to date" means there is nothing to do.
 5. Editing the README in your copy can conflict with an update that changes
@@ -276,7 +276,7 @@ root=$(git rev-list --max-parents=0 HEAD)
 start=$(git log --no-show-signature --format='%H %T' template/main | awk -v t="$(git rev-parse "$root^{tree}")" '$2==t{print $1; exit}')
 git replace --graft "$root" "$start"
 git merge --no-commit template/main
-for f in repositories.yml fork-inventory.json assets/fork-overview.svg assets/fork-inventory.svg; do
+for f in repositories.yml dashboard.yml fork-inventory.json assets/fork-overview.svg assets/fork-inventory.svg; do
   if git cat-file -e "HEAD:$f" 2>/dev/null; then
     git checkout HEAD -- "$f"
   else
@@ -297,7 +297,7 @@ succeeds, no graft is needed, and you skip the graft lines, including the
 `git replace -d` line.
 
 The `--no-commit` option stops the merge before it commits, so the loop can put
-your four files back first. Git may report conflicts in those four files; the
+your five files back first. Git may report conflicts in those five files; the
 loop settles them. For each one, the loop restores your version, or
 removes the file if you had deleted it. Run `git replace -d` before you commit
 or push: a replace ref is only a temporary helper and must never be pushed. If
@@ -334,6 +334,7 @@ second has one row for each result sync can report.
 | Update from template stopped: conflicts | The template and your copy changed the same lines. Nothing was pushed. | Follow [Update from the template by hand](#update-from-the-template-by-hand). |
 | Update from template reports conflicts in files you never changed | You squash- or rebase-merged an earlier update pull request. The template commit it merged is no longer in your history, so the next run can't tell where it left off. | Run the workflow again with the **merge_base** input set to the template commit you last merged. The earlier pull request's description shows it as "Template commit", and the run summary prints the merge base it used. Merge future update pull requests with **Create a merge commit**. |
 | Update from template: not created from a template | This repository wasn't created from a template, so GitHub has no template to read. | Run the workflow again and set the **template** input to `owner/name` of the template. |
+| `Configuration invalid: dashboard.yml: ...` | `dashboard.yml` has a misspelled setting or a value that isn't allowed. The dashboard keeps its last images until you fix it; monitoring and sync still run. | The message names the setting and what it accepts. See [Customize the dashboard](HOW-IT-WORKS.md#customize-the-dashboard). |
 | Dashboard step: `inventory owner mismatch` | The committed `fork-inventory.json` came from another account. | Delete `fork-inventory.json`, `assets/fork-overview.svg`, and `assets/fork-inventory.svg` on `main`, then run **Daily fork monitor** again. It writes a new inventory for your account. |
 
 If "App token (read)" and "App permissions" show "skipped: missing
