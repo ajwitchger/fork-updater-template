@@ -68,8 +68,11 @@ class ParseTests(unittest.TestCase):
             ("inventory:\n  columns: 0", "inventory.columns must be a whole number from 1 to 3"),
             ("status:\n  title: ''", "status.title must not be blank"),
             ("status:\n  title: yes", "status.title must be text"),
-            ("status:\n  title: \"a\\x07\"", "status.title must be one line"),
-            ("status:\n  title: " + "x" * 201, "status.title must be one line"),
+            ("status:\n  title: \"a\\x07\"", r"status.title contains an unsupported hidden character \(U\+0007\)"),
+            ("status:\n  title: \"a\\u202Eb\"", r"hidden character \(U\+202E\)"),
+            ("status:\n  title: \"a\\nb\"", "status.title must be on one line"),
+            ("status:\n  title: \"\\u200D\"", "status.title must not be blank"),
+            ("status:\n  title: " + "x" * 201, "status.title must be at most 200 characters, not 201"),
             ("status:\n  cards: []", "status.cards must be a list with at least one"),
             ("status:\n  cards: public", "status.cards must be a list"),
             ("status:\n  cards: [publik]", "unknown name in status.cards: publik"),
@@ -83,6 +86,12 @@ class ParseTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message) as ctx:
                 parse_settings(text)
             self.assertTrue(str(ctx.exception).startswith("dashboard.yml: "))
+
+    def test_text_may_use_joined_emoji_and_non_breaking_spaces(self):
+        title = "\U0001f469\u200d\U0001f4bb My\u00a0forks \u2b50"
+        settings = parse_settings(json.dumps({"status": {"title": title}}, ensure_ascii=False))
+        self.assertEqual(settings.status.title, title)
+        self.assertIn(title, texts(render_overview(sample_inventory(), settings)))
 
     def test_only_the_default_file_may_be_missing(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):

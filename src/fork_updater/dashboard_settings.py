@@ -8,6 +8,7 @@ never change policies, reports, or the inventory.
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 import re
+import unicodedata
 
 import yaml
 
@@ -16,6 +17,7 @@ from .config import ConfigError, _UniqueLoader
 
 SETTINGS_FILE = "dashboard.yml"
 MAX_TEXT = 200
+EMOJI_JOINER = "\u200d"
 _HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 
 CARD_LABELS = {
@@ -135,9 +137,18 @@ def _integer(value, where, bounds):
 def _label(value, where, blank=False):
     if not isinstance(value, str):
         raise ConfigError(f"{where} must be text; put it in quotes")
-    if len(value) > MAX_TEXT or not value.isprintable():
-        raise ConfigError(f"{where} must be one line of at most {MAX_TEXT} characters")
-    if not blank and not value.strip():
+    if len(value) > MAX_TEXT:
+        raise ConfigError(f"{where} must be at most {MAX_TEXT} characters, not {len(value)}")
+    if "\n" in value or "\r" in value:
+        raise ConfigError(f"{where} must be on one line")
+    for char in value:
+        # isprintable() also refuses two harmless kinds: non-breaking and other
+        # wide or narrow spaces, and the joiner inside emoji such as a family.
+        if not (char.isprintable() or char == EMOJI_JOINER
+                or unicodedata.category(char) == "Zs"):
+            raise ConfigError(f"{where} contains an unsupported hidden character "
+                              f"(U+{ord(char):04X}); delete it")
+    if not blank and not value.replace(EMOJI_JOINER, "").strip():
         raise ConfigError(f"{where} must not be blank")
     return value
 
