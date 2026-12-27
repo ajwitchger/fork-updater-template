@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">
+  <title id="title">fork-updater</title>
+  <desc id="desc">Keep your GitHub forks in view. Choose which ones to sync. A commit graph compares upstream with three forks: one up to date, one behind that can fast-forward, and one diverged with its own commits.</desc>
+
+  <rect width="1200" height="340" rx="26" fill="#0b1220"/>
+  <rect x="1" y="1" width="1198" height="338" rx="25" fill="none" stroke="#334155" stroke-width="2"/>
+
+  <g id="name">
+    <text x="56" y="152" font-size="80" font-weight="700" letter-spacing="-2" fill="#e2e8f0">fork-updater</text>
+    <text x="60" y="212" font-size="30" fill="#e2e8f0">Keep your GitHub forks in view.</text>
+    <text x="60" y="254" font-size="30" fill="#94a3b8">Choose which ones to sync.</text>
+  </g>
+
+  <g id="upstream" fill="none" stroke-width="4">
+    <path d="M1130 64V276" stroke="#334155" stroke-width="2"/>
+    <path d="M840 64H1130" stroke="#94a3b8"/>
+    <circle cx="840" cy="64" r="9" fill="#e2e8f0"/>
+    <circle cx="898" cy="64" r="9" fill="#e2e8f0"/>
+    <circle cx="956" cy="64" r="9" fill="#e2e8f0"/>
+    <circle cx="1014" cy="64" r="9" fill="#e2e8f0"/>
+    <circle cx="1072" cy="64" r="9" fill="#e2e8f0"/>
+    <circle cx="1130" cy="64" r="9" fill="#e2e8f0"/>
+    <text x="808" y="71" font-size="22" text-anchor="end" fill="#e2e8f0">upstream</text>
+  </g>
+
+  <g id="up-to-date" fill="none" stroke-width="4">
+    <path d="M840 132H1130" stroke="#34d399"/>
+    <circle cx="840" cy="132" r="9" fill="#34d399"/>
+    <circle cx="898" cy="132" r="9" fill="#34d399"/>
+    <circle cx="956" cy="132" r="9" fill="#34d399"/>
+    <circle cx="1014" cy="132" r="9" fill="#34d399"/>
+    <circle cx="1072" cy="132" r="9" fill="#34d399"/>
+    <circle cx="1130" cy="132" r="9" fill="#34d399"/>
+    <text x="808" y="139" font-size="22" text-anchor="end" fill="#34d399">up to date</text>
+  </g>
+
+  <g id="behind" fill="none" stroke-width="4">
+    <path d="M840 200H956" stroke="#fbbf24"/>
+    <path d="M974 200H1106" stroke="#fbbf24" stroke-dasharray="10 8"/>
+    <path d="M1097 190L1108 200L1097 210" stroke="#fbbf24" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="840" cy="200" r="9" fill="#fbbf24"/>
+    <circle cx="898" cy="200" r="9" fill="#fbbf24"/>
+    <circle cx="956" cy="200" r="9" fill="#fbbf24"/>
+    <circle cx="1130" cy="200" r="9" fill="#0b1220" stroke="#fbbf24" stroke-width="3"/>
+    <text x="808" y="207" font-size="22" text-anchor="end" fill="#fbbf24">behind</text>
+  </g>
+
+  <g id="diverged" fill="none" stroke-width="4">
+    <path d="M840 268H898C930 268 926 296 956 296H1014" stroke="#fb923c"/>
+    <circle cx="840" cy="268" r="9" fill="#fb923c"/>
+    <circle cx="898" cy="268" r="9" fill="#fb923c"/>
+    <circle cx="956" cy="296" r="9" fill="#fb923c"/>
+    <circle cx="1014" cy="296" r="9" fill="#fb923c"/>
+    <text x="808" y="275" font-size="22" text-anchor="end" fill="#fb923c">diverged</text>
+  </g>
+</svg>

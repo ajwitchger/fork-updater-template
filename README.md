@@ -1,6 +1,6 @@
-# fork-updater
-
-**Keep your GitHub forks in view. Choose which ones to sync.**
+<p align="center">
+  <img src="assets/readme/hero.svg" alt="fork-updater: Keep your GitHub forks in view. Choose which ones to sync." width="100%">
+</p>
 
 A daily, read-only monitor tracks your GitHub forks. Guarded synchronization
 updates only the forks you opt in, using fast-forward pushes.
@@ -16,14 +16,9 @@ an inventory owned by a different account (`inventory owner mismatch`).
 
 Until the Daily fork monitor first runs, the images show `No observations yet`.
 
-<img src="assets/fork-overview.svg" alt="Fork updater status overview" width="100%">
+<img src="assets/fork-overview.svg" alt="Fork Status: counts of discovered, public, private, synced, and blocked forks" width="100%">
 
-<details>
-<summary>View discovered fork inventory</summary>
-
-<img src="assets/fork-inventory.svg" alt="Public and private fork inventory with latest status" width="100%">
-
-</details>
+<img src="assets/fork-inventory.svg" alt="Fork Inventory: public and private forks grouped by latest status" width="100%">
 
 [Inspect the persistent inventory](fork-inventory.json) (appears after the first Daily fork monitor run) ·
 [Daily monitor runs](../../actions/workflows/monitor.yml) ·

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 160" width="840" height="160" role="img" aria-label="Fork updater overview">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 160" width="840" height="160" role="img" aria-label="Fork Status">
 <rect width="840" height="160" rx="18" fill="#0b1220"/>
 <rect x="1" y="1" width="838" height="158" rx="17" fill="none" stroke="#334155"/>
-<text x="24" y="44" font-size="24" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Fork updater</text>
+<text x="24" y="44" font-size="24" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Fork Status</text>
 <text x="24" y="84" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">No observations yet — run the Daily fork monitor</text>
 </svg>

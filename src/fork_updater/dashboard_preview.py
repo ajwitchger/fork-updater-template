@@ -19,16 +19,17 @@ SAMPLE_OWNER = "example-user"
 SAMPLE_FORKS = (
     ("private-behind", "private", "monitor", "behind", {"behind_by": 4}),
     ("private-unavailable", "private", "monitor", "unavailable",
-     {"reason": "upstream comparison unavailable"}),
+     {"reason": "upstream comparison unavailable (GitHub 404: repository, branch, "
+                "or access missing); verify both branches and App access"}),
     ("held-for-review", "public", "auto-sync", "needs-review",
-     {"reason": "update changes workflow files"}),
+     {"behind_by": 7, "reason": "fork held for review: upstream changes .github/workflows/"}),
     ("diverged-fork", "public", "monitor", "diverged", {"ahead_by": 2, "behind_by": 9}),
     ("behind-fork", "public", "monitor", "behind", {"behind_by": 12}),
     ("ahead-fork", "public", "monitor", "ahead", {"ahead_by": 3}),
     ("synced-fork", "public", "auto-sync", "synced", {"workflow_changes": "allow"}),
     ("private-current", "private", "monitor", "identical", {}),
     ("current-fork", "public", "auto-sync", "identical", {}),
-    ("ignored-fork", "public", "ignore", "ignored", {}),
+    ("ignored-fork", "public", "ignore", "ignored", {"reason": "archived"}),
 )
 PAGE = """<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Dashboard preview</title>

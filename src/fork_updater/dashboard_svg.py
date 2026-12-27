@@ -5,7 +5,8 @@ Colors, text sizes, columns, titles, labels, and order come from Settings
 """
 from html import escape
 
-from .dashboard_settings import DEFAULT_SETTINGS
+from .card_details import card_details
+from .dashboard_settings import DEFAULT_SETTINGS, INVENTORY_TITLE, STATUS_TITLE
 from .inventory import latest_snapshot
 from .statuses import NEEDS_REVIEW, REVIEW_STATUSES
 
@@ -234,24 +235,24 @@ def render_overview(inventory, settings=DEFAULT_SETTINGS):
     note = _fit(block.note, WIDTH - 2 * MARGIN, sizes.body)
     if note:
         y = canvas.lines(MARGIN, y + step + 12, note, color=colors.muted)
-    return canvas.svg(y + 28, "Fork updater overview")
+    return canvas.svg(y + 28, STATUS_TITLE)
 
 
-def _placeholder(heading, aria_title):
+def _placeholder(title):
     canvas = _Canvas(DEFAULT_SETTINGS)
-    canvas.text(MARGIN, 44, heading, size=canvas.sizes.title, weight=600)
+    canvas.text(MARGIN, 44, title, size=canvas.sizes.title, weight=600)
     canvas.text(MARGIN, 84, PLACEHOLDER_TEXT, color=canvas.colors.muted)
-    return canvas.svg(160, aria_title)
+    return canvas.svg(160, title)
 
 
 def render_placeholder_overview():
     """Neutral overview shown before the first monitor run."""
-    return _placeholder("Fork updater", "Fork updater overview")
+    return _placeholder(STATUS_TITLE)
 
 
 def render_placeholder_inventory():
     """Neutral inventory shown before the first monitor run."""
-    return _placeholder("Fork inventory", "Discovered fork inventory")
+    return _placeholder(INVENTORY_TITLE)
 
 
 def _section(repo):
@@ -279,28 +280,24 @@ def _section(repo):
     return "other"
 
 
-def _fork_card(repo, room, settings):
-    """Return the status color, icon, and wrapped name and detail lines."""
+def _fork_card(repo, section, room, settings):
+    """Return the status color, icon, name lines, and (line, color) details."""
     colors, size = settings.colors, settings.text_sizes.body
-    mon = repo.get("monitor") or {}
-    sync = repo.get("sync") or {}
     newest = latest_snapshot(repo)
-    summary = (f'{repo.get("visibility", "unknown")} · '
-               f'{mon.get("policy") or sync.get("policy") or "monitor"} · '
-               f'monitor {mon.get("status", "—")} · sync {sync.get("status", "—")}')
-    if "behind_by" in mon:
-        summary += f' · {mon["behind_by"]} behind'
-    if newest.get("reason"):
-        summary += " · " + " ".join(str(newest["reason"]).split())
-    mode = (newest.get("workflow_changes") or sync.get("workflow_changes")
-            or mon.get("workflow_changes"))
+    facts, note = card_details(repo, section)
+    details = [(line, color)
+               for value, color in ((facts, colors.muted), (note, colors.text))
+               for line in _fit(value, room, size)]
+    mode = next((snapshot["workflow_changes"]
+                 for snapshot in (newest, repo.get("sync"), repo.get("monitor"))
+                 if snapshot and snapshot.get("workflow_changes")), None)
     icon = (f'<tspan dx="7" fill="{colors.star}">'
             f'{ALLOW_ICON}<title>workflow changes allowed</title></tspan>'
             if mode == "allow" else "")
     color = getattr(colors, STATUS_ROLES.get(newest.get("status"), "muted"))
     # Leave room for the semibold weight and the icon after the name.
-    names = _wrap(repo["repository"], room * 0.9, size)
-    return color, icon, names, _wrap(summary, room, size)
+    names = _fit(repo["repository"], room * 0.9, size)
+    return color, icon, names, details
 
 
 def render_inventory(inventory, settings=DEFAULT_SETTINGS):
@@ -321,7 +318,7 @@ def render_inventory(inventory, settings=DEFAULT_SETTINGS):
         y = canvas.lines(MARGIN, y + 48, [
             "Every section with forks is hidden in the dashboard settings." if repos
             else "Awaiting the first published monitor report."], color=colors.muted)
-        return canvas.svg(y + 38, "Discovered fork inventory")
+        return canvas.svg(y + 38, INVENTORY_TITLE)
     width = (WIDTH - 2 * MARGIN - (block.columns - 1) * FORK_GAP) // block.columns
     indent = 36
     y += 28
@@ -332,7 +329,7 @@ def render_inventory(inventory, settings=DEFAULT_SETTINGS):
         y = canvas.lines(MARGIN, y + sizes.section, heading, size=sizes.section,
                          color=getattr(colors, SECTION_ROLES[name]), weight=600) + 16
         for start in range(0, len(items), block.columns):
-            row = [_fork_card(repo, width - indent - PADDING, settings)
+            row = [_fork_card(repo, name, width - indent - PADDING, settings)
                    for repo in items[start:start + block.columns]]
             height = 12 + step - sizes.body + step * max(
                 len(names) + len(details) for _, _, names, details in row)
@@ -347,8 +344,10 @@ def render_inventory(inventory, settings=DEFAULT_SETTINGS):
                     canvas.text(left + indent, baseline, line, weight=600,
                                 suffix=icon if number == len(names) else "")
                     baseline += step
-                canvas.lines(left + indent, baseline, details, color=colors.muted)
+                for number, (line, detail_color) in enumerate(details):
+                    canvas.text(left + indent, baseline + number * step, line,
+                                color=detail_color)
             y += height + FORK_GAP
         bottom = y - FORK_GAP
         y += 12
-    return canvas.svg(bottom + MARGIN, "Discovered fork inventory")
+    return canvas.svg(bottom + MARGIN, INVENTORY_TITLE)
