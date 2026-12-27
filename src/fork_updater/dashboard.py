@@ -26,6 +26,17 @@ WORKFLOW_MODES = ("review", "allow", "block")
 ALLOW_ICON = "\u2605"  # star beside forks that allow workflow changes
 ALLOW_ICON_COLOR = "#fbbf24"
 PLACEHOLDER_TEXT = "No observations yet — run the Daily fork monitor"
+# GitHub shows a repository README in a column about 840 px wide. Drawing the
+# images at that width keeps one SVG pixel close to one CSS pixel, so these sizes
+# match GitHub's own headings (h1-h3) and body text.
+WIDTH = 840
+MARGIN = 24
+PADDING = 16
+TITLE_SIZE = 24
+SECTION_SIZE = 20
+BODY_SIZE = 16
+VALUE_SIZE = 32
+LINE_HEIGHT = 24
 COLORS = {
     "identical": "#34d399", "synced": "#34d399", "current": "#34d399", "behind": "#fbbf24",
     "ahead": "#60a5fa", "diverged": "#fb923c", "unrelated": "#fb923c",
@@ -189,12 +200,53 @@ def _svg(width, height, title, content):
     )
 
 
-def _text(x, y, value, *, size=16, color="#e2e8f0", weight=400, anchor="start",
+def _text(x, y, value, *, size=BODY_SIZE, color="#e2e8f0", weight=400, anchor="start",
           suffix=""):
     return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" '
             f'font-weight="{weight}" text-anchor="{anchor}" '
             'font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">'
             f'{_txt(value)}{suffix}</text>')
+
+
+def _char_width(char):
+    """Upper-bound glyph width in ems for the sans-serif fonts in the stack."""
+    if char in " .,:;'|!()[]/-ijltfrI\u00a0\u00b7":
+        return 0.4
+    if char in "mwMW@%" or ord(char) > 127:
+        return 1.0
+    return 0.76 if char.isupper() else 0.62
+
+
+def _wrap(value, width, *, size=BODY_SIZE):
+    """Split text into lines that fit width, without dropping any words.
+
+    SVG text does not wrap by itself, and the viewer's font is unknown, so
+    widths are estimated conservatively. Words wider than a line are split.
+    """
+    limit = width / size
+    lines, line, used = [], "", 0.0
+    # Keep each separator dot at the end of a line, never at the start.
+    for word in str(value).replace(" \u00b7 ", "\u00a0\u00b7 ").split(" "):
+        if not word:
+            continue
+        needed = sum(map(_char_width, word))
+        gap = _char_width(" ") if line else 0.0
+        if used + gap + needed <= limit:
+            line += (" " if line else "") + word
+            used += gap + needed
+            continue
+        if line:
+            lines.append(line)
+        line, used = "", 0.0
+        for char in word:
+            if line and used + _char_width(char) > limit:
+                lines.append(line)
+                line, used = "", 0.0
+            line += char
+            used += _char_width(char)
+    if line:
+        lines.append(line)
+    return lines
 
 
 def _date(metadata):
@@ -249,60 +301,67 @@ def render_overview(inventory):
          COLORS["unavailable"], []),
     ]
     pieces = [
-        _text(32, 48, "FORK UPDATER  /  STATUS", size=23, weight=700),
-        _text(32, 74, "Automatically discovered · guarded fast-forward synchronization",
-              size=13, color="#94a3b8"),
+        _text(MARGIN, 44, "FORK UPDATER  /  STATUS", size=TITLE_SIZE, weight=600),
+        _text(MARGIN, 74, "Automatically discovered · guarded fast-forward synchronization",
+              color="#94a3b8"),
     ]
-    for i, (label, value, color, subcounts) in enumerate(cards):
-        x = 28 + i * 175
-        pieces.append(f'<rect x="{x}" y="104" width="163" height="112" '
-                      'rx="12" fill="#172337" stroke="#334155"/>')
-        pieces.append(_text(x + 15, 132, label, size=12, color="#94a3b8"))
-        if subcounts:
-            pieces.append(_text(x + 15, 176, value, size=34, color=color, weight=700))
+    columns, gap = 3, 18
+    card_width = (WIDTH - 2 * MARGIN - (columns - 1) * gap) // columns
+    y = 98
+    for start in range(0, len(cards), columns):
+        row = cards[start:start + columns]
+        card_height = 92 + LINE_HEIGHT * max(len(card[3]) for card in row)
+        for column, (label, value, color, subcounts) in enumerate(row):
+            x = MARGIN + column * (card_width + gap)
+            pieces.append(f'<rect x="{x}" y="{y}" width="{card_width}" '
+                          f'height="{card_height}" '
+                          'rx="12" fill="#172337" stroke="#334155"/>')
+            pieces.append(_text(x + PADDING, y + 30, label, color="#94a3b8"))
+            pieces.append(_text(x + PADDING, y + 70, value, size=VALUE_SIZE,
+                                color=color, weight=600))
             for j, (caption, count, subcolor) in enumerate(subcounts):
                 pieces.append(_text(
-                    x + 15, 194 + j * 15,
+                    x + PADDING, y + 98 + j * LINE_HEIGHT,
                     f'{count if observed else "—"} {caption}',
-                    size=10 if len(caption) > 15 else 11,
                     color=subcolor if count and observed else "#94a3b8",
                     weight=600,
                 ))
-        else:
-            pieces.append(_text(x + 15, 187, value, size=38, color=color, weight=700))
+        y += card_height + gap
+    y += 18
     pieces.extend([
-        _text(32, 257, f'Monitor: {_date(monitor)}', size=14),
-        _text(32, 284, f'Sync: {_date(sync)}', size=14),
+        _text(MARGIN, y, f'Monitor: {_date(monitor)}'),
+        _text(MARGIN, y + LINE_HEIGHT, f'Sync: {_date(sync)}'),
     ])
     if sync:
         result = sync["conclusion"].upper()
         color = COLORS["synced"] if result == "SUCCESS" else COLORS["unavailable"]
-        pieces.append(_text(1060, 284, f'Last sync job: {result}',
-                            size=13, color=color, weight=700, anchor="end"))
+        pieces.append(_text(WIDTH - MARGIN, y + LINE_HEIGHT, f'Last sync job: {result}',
+                            color=color, weight=600, anchor="end"))
+    y += 2 * LINE_HEIGHT + 12
     pieces.append(_text(
-        32, 319,
+        MARGIN, y,
         "An inventory is informational. Private synchronization always requires explicit policy opt-in.",
-        size=12, color="#94a3b8",
+        color="#94a3b8",
     ))
-    return _svg(1090, 344, "Fork updater overview", "\n".join(pieces))
+    return _svg(WIDTH, y + 28, "Fork updater overview", "\n".join(pieces))
 
 
-def _placeholder(width, height, heading, aria_title):
+def _placeholder(height, heading, aria_title):
     pieces = [
-        _text(32, 48, heading, size=23, weight=700),
-        _text(32, 107, PLACEHOLDER_TEXT, size=17, color="#94a3b8"),
+        _text(MARGIN, 44, heading, size=TITLE_SIZE, weight=600),
+        _text(MARGIN, 84, PLACEHOLDER_TEXT, color="#94a3b8"),
     ]
-    return _svg(width, height, aria_title, "\n".join(pieces))
+    return _svg(WIDTH, height, aria_title, "\n".join(pieces))
 
 
 def render_placeholder_overview():
     """Neutral overview shown before the first monitor run."""
-    return _placeholder(1090, 344, "Fork updater", "Fork updater overview")
+    return _placeholder(160, "Fork updater", "Fork updater overview")
 
 
 def render_placeholder_inventory():
     """Neutral inventory shown before the first monitor run."""
-    return _placeholder(1090, 240, "Fork inventory", "Discovered fork inventory")
+    return _placeholder(160, "Fork inventory", "Discovered fork inventory")
 
 
 def _latest_snapshot(repo):
@@ -356,6 +415,29 @@ GROUP_COLORS = {
 }
 
 
+def _inventory_card(repo, text_width):
+    """Return the status color, icon, and wrapped name and detail lines."""
+    mon = repo.get("monitor") or {}
+    sync = repo.get("sync") or {}
+    newest = _latest_snapshot(repo)
+    summary = (f'{repo.get("visibility", "unknown")} · '
+               f'{mon.get("policy") or sync.get("policy") or "monitor"} · '
+               f'monitor {mon.get("status", "—")} · sync {sync.get("status", "—")}')
+    if "behind_by" in mon:
+        summary += f' · {mon["behind_by"]} behind'
+    if newest.get("reason"):
+        summary += " · " + " ".join(str(newest["reason"]).split())
+    mode = (newest.get("workflow_changes") or sync.get("workflow_changes")
+            or mon.get("workflow_changes"))
+    icon = (f'<tspan dx="7" fill="{ALLOW_ICON_COLOR}">'
+            f'{ALLOW_ICON}<title>workflow changes allowed</title></tspan>'
+            if mode == "allow" else "")
+    color = COLORS.get(newest.get("status", "unobserved"), "#94a3b8")
+    # Leave room for the semibold weight and the icon after the name.
+    names = _wrap(repo["repository"], text_width * 0.9)
+    return color, icon, names, _wrap(summary, text_width)
+
+
 def render_inventory(inventory):
     order = [
         "PRIVATE / MANUAL SYNC", "PRIVATE / NEEDS CHECK",
@@ -368,54 +450,44 @@ def render_inventory(inventory):
     for repo in inventory["repositories"]:
         groups[_bucket(repo)].append(repo)
     populated = [(name, groups[name]) for name in order if groups[name]]
-    height = 132 + sum(44 + len(items) * 58 for _, items in populated)
-    if not populated:
-        height = 240
     pieces = [
-        _text(32, 48, "DISCOVERED FORK INVENTORY", size=23, weight=700),
-        _text(32, 75, f'{len(inventory["repositories"])} repositories · last monitor: '
-              f'{_date(inventory.get("monitor"))}', size=13, color="#94a3b8"),
+        _text(MARGIN, 44, "DISCOVERED FORK INVENTORY", size=TITLE_SIZE, weight=600),
+        _text(MARGIN, 74, f'{len(inventory["repositories"])} repositories · last monitor: '
+              f'{_date(inventory.get("monitor"))}', color="#94a3b8"),
     ]
     if not populated:
-        pieces.append(_text(32, 157, "Awaiting the first published monitor report.",
-                            size=17, color="#94a3b8"))
-    y = 120
+        pieces.append(_text(MARGIN, 122, "Awaiting the first published monitor report.",
+                            color="#94a3b8"))
+        return _svg(WIDTH, 160, "Discovered fork inventory", "\n".join(pieces))
+    columns, gap = 2, 12
+    card_width = (WIDTH - 2 * MARGIN - (columns - 1) * gap) // columns
+    indent = 36
+    y = 122
     for title, items in populated:
-        pieces.append(_text(32, y, f"{title}  ·  {len(items)}",
-                            size=15, color=GROUP_COLORS[title], weight=700))
-        y += 18
-        for index, repo in enumerate(items):
-            mon = repo.get("monitor") or {}
-            sync = repo.get("sync") or {}
-            newest = _latest_snapshot(repo)
-            status = newest.get("status", "unobserved")
-            color = COLORS.get(status, "#94a3b8")
-            reason = str(newest.get("reason") or "")
-            summary = (f'{repo.get("visibility", "unknown")} · '
-                       f'{mon.get("policy") or sync.get("policy") or "monitor"} · '
-                       f'monitor {mon.get("status", "—")} · sync {sync.get("status", "—")}')
-            if "behind_by" in mon:
-                summary += f' · {mon["behind_by"]} behind'
-            if reason:
-                summary += " · " + reason
-            if len(summary) > 130:
-                summary = summary[:127] + "..."
-            pieces.append(
-                f'<rect x="28" y="{y}" width="1034" height="51" '
-                f'rx="7" fill="{"#172337" if index % 2 == 0 else "#111c2c"}"/>'
-            )
-            pieces.append(f'<circle cx="46" cy="{y + 20}" r="5" fill="{color}"/>')
-            mode = (newest.get("workflow_changes") or sync.get("workflow_changes")
-                    or mon.get("workflow_changes"))
-            icon = (f'<tspan dx="7" fill="{ALLOW_ICON_COLOR}" font-size="13">'
-                    f'{ALLOW_ICON}<title>workflow changes allowed</title></tspan>'
-                    if mode == "allow" else "")
-            pieces.append(_text(61, y + 23, repo["repository"],
-                                size=15, weight=600, suffix=icon))
-            pieces.append(_text(61, y + 41, summary, size=11, color="#94a3b8"))
-            y += 58
-        y += 26
-    return _svg(1090, height, "Discovered fork inventory", "\n".join(pieces))
+        pieces.append(_text(MARGIN, y, f"{title}  ·  {len(items)}",
+                            size=SECTION_SIZE, color=GROUP_COLORS[title], weight=600))
+        y += 16
+        for start in range(0, len(items), columns):
+            row = [_inventory_card(repo, card_width - indent - PADDING)
+                   for repo in items[start:start + columns]]
+            card_height = 20 + LINE_HEIGHT * max(
+                len(names) + len(details) for _, _, names, details in row)
+            for column, (color, icon, names, details) in enumerate(row):
+                x = MARGIN + column * (card_width + gap)
+                pieces.append(f'<rect x="{x}" y="{y}" width="{card_width}" '
+                              f'height="{card_height}" rx="7" fill="#172337"/>')
+                pieces.append(f'<circle cx="{x + 18}" cy="{y + 22}" r="6" fill="{color}"/>')
+                baseline = y + 28
+                for number, line in enumerate(names, start=1):
+                    pieces.append(_text(x + indent, baseline, line, weight=600,
+                                        suffix=icon if number == len(names) else ""))
+                    baseline += LINE_HEIGHT
+                for line in details:
+                    pieces.append(_text(x + indent, baseline, line, color="#94a3b8"))
+                    baseline += LINE_HEIGHT
+            y += card_height + gap
+        y += 32
+    return _svg(WIDTH, y - 32 - gap + MARGIN, "Discovered fork inventory", "\n".join(pieces))
 
 
 def main(argv=None):

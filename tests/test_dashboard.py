@@ -13,7 +13,8 @@ from xml.etree import ElementTree
 
 from fixtures import OWNER
 from fork_updater.dashboard import (
-    ALLOW_ICON, COLORS, empty_inventory, main, merge_inventory, render_inventory, render_overview,
+    ALLOW_ICON, COLORS, empty_inventory, main, merge_inventory, render_inventory,
+    render_overview, render_placeholder_inventory, render_placeholder_overview,
 )
 
 
@@ -429,6 +430,67 @@ class InventoryTests(unittest.TestCase):
         image = render_inventory(empty_inventory(OWNER))
         self.assertIn("Awaiting the first published monitor report", image)
         ElementTree.fromstring(image)
+
+    def test_overview_cards_form_three_columns_and_two_rows(self):
+        for inventory in (empty_inventory(OWNER), merge_inventory(
+                empty_inventory(OWNER), sample_report(), kind="monitor",
+                run_id=101, conclusion="success")):
+            root = ElementTree.fromstring(render_overview(inventory))
+            cards = [node for node in root.iter()
+                     if node.tag.endswith("rect") and node.get("fill") == "#172337"]
+            self.assertEqual(len(cards), 6)
+            self.assertEqual(len({card.get("x") for card in cards}), 3)
+            self.assertEqual(len({card.get("y") for card in cards}), 2)
+            for card in cards:
+                self.assertLessEqual(int(card.get("x")) + int(card.get("width")), 840 - 24)
+
+    def test_text_is_never_smaller_than_github_body_text(self):
+        inventory = merge_inventory(empty_inventory(OWNER), sample_report(),
+                                    kind="monitor", run_id=101, conclusion="success")
+        for image in (render_overview(inventory), render_inventory(inventory),
+                      render_placeholder_overview(), render_placeholder_inventory()):
+            root = ElementTree.fromstring(image)
+            self.assertEqual(root.get("width"), "840")
+            sizes = [int(node.get("font-size")) for node in root.iter()
+                     if node.get("font-size")]
+            self.assertGreaterEqual(min(sizes), 16)
+
+    def test_long_inventory_text_wraps_inside_its_card_without_truncation(self):
+        reason = ("upstream comparison unavailable " * 12 + "x" * 200 + " end").strip()
+        name = "example-user/" + "W" * 100
+        inventory = merge_inventory(
+            empty_inventory(OWNER),
+            sample_report(records=[
+                {"repository": name, "visibility": "public", "policy": "auto-sync",
+                 "status": "blocked", "reason": reason},
+                {"repository": "example-user/y", "visibility": "public",
+                 "policy": "auto-sync", "status": "blocked"},
+                {"repository": "example-user/z", "visibility": "public",
+                 "policy": "auto-sync", "status": "blocked"},
+            ]),
+            kind="monitor", run_id=101, conclusion="success")
+        root = ElementTree.fromstring(render_inventory(inventory))
+        texts = [node for node in root.iter() if node.tag.endswith("}text")]
+        joined = "".join(node.text for node in texts).replace(" ", "")
+        self.assertIn(name, joined)
+        self.assertIn(reason.replace(" ", ""), joined)
+        cards = [tuple(int(node.get(key)) for key in ("x", "y", "width", "height"))
+                 for node in root.iter()
+                 if node.tag.endswith("rect") and node.get("rx") == "7"]
+        self.assertEqual(len(cards), 3)
+        first, second, third = cards
+        # Two equal cards share the first row; the third starts the next row.
+        self.assertEqual(first[1:], second[1:])
+        self.assertLess(first[0] + first[2], second[0])
+        self.assertLessEqual(second[0] + second[2], 840 - 24)
+        self.assertEqual(third[0], first[0])
+        self.assertLess(first[1] + first[3], third[1])
+        self.assertLess(third[1] + third[3], int(root.get("height")))
+        for node in texts:
+            if node.get("x") != "24":
+                x, y = int(node.get("x")), int(node.get("y"))
+                self.assertTrue(any(left < x < left + width and top < y < top + height
+                                    for left, top, width, height in cards), node.text)
 
     def _sync_report(self, records):
         return sample_report(kind="sync", time="2026-11-02T13:23:00+00:00",
