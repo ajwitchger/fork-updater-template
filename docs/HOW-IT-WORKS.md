@@ -4,9 +4,9 @@ Technical reference for fork-updater. For first-time setup, start with [SETUP.md
 
 ## Configuration
 
-Edit `repositories.yml`. A fresh copy defaults to `monitor`: every fork is discovered and reported, and none is synced. `auto-sync` is the opt-in default. Set it when you want public forks synced automatically. Public exceptions can use `monitor` or `ignore`. Private forks are also discovered automatically by the daily read-only monitor, but only when your copy is private. They **always default to `monitor`** regardless of the public default. Private synchronization requires an explicit `private: true` entry with `policy: auto-sync`.
+Edit `repositories.yml`. A fresh copy defaults to `monitor`: every fork is discovered and reported, and none is synced. To sync all public forks automatically, including new ones, set the default to `auto-sync`. Public exceptions can use `monitor` or `ignore`. Private forks are also discovered automatically by the daily read-only monitor, but only when your copy is private. They **always default to `monitor`** regardless of the public default. Private synchronization requires an explicit `private: true` entry with `policy: auto-sync`.
 
-The [control panel](SETUP.md) edits this file for you. You can also edit it by hand:
+The [control panel](SETUP.md#9-use-the-control-panel) edits this file for you. You can also edit it by hand:
 
 ~~~yaml
 defaults:
@@ -29,13 +29,13 @@ repositories:
     workflow_changes: allow
 ~~~
 
-`workflow_changes` controls what happens when the pending upstream range touches `.github/workflows/`. It can be set under `defaults` and overridden per fork. `review` (the default) holds the whole fork: nothing is pushed, the status is `needs review`, and the run exits 0. `allow` pushes the update without an Actions check, and needs the App to have **Workflows: write**. `block` checks the fork's Actions enablement: it pushes workflow changes only to forks with Actions disabled, and reports `blocked` when Actions are enabled or unverifiable. Both `allow` and `block` need the App to have **Workflows: write** for the push to succeed.
+`workflow_changes` controls what happens when the pending upstream range touches `.github/workflows/`. It can be set under `defaults` and overridden per fork. `review` (the default) holds the whole fork: nothing is pushed, the status is `needs-review`, and the run exits 0. `allow` pushes the update without an Actions check, and needs the App to have **Workflows: write**. `block` checks the fork's Actions enablement: it pushes workflow changes only to forks with Actions disabled, and reports `blocked` when Actions are enabled or unverifiable. Both `allow` and `block` need the App to have **Workflows: write** for the push to succeed.
 
 Valid policies are `monitor`, `auto-sync`, and `ignore`. The default public-fork policy can be `auto-sync` or `monitor`; automatically discovered private forks use `monitor` unless explicitly overridden with a `private: true` entry. Only `private: true` plus `policy: auto-sync` authorizes private sync. Archived forks are skipped. This repository itself is never a sync target, even when it is a fork. Invalid configuration fails validation. Sync permission is independently restricted by the App installation and short-lived token.
 
 ## Local checks
 
-Python 3.11+ is supported; `.python-version` selects Python 3.15 for local development and CI. Install [uv](https://docs.astral.sh/uv/) first. `uvx` is available for standalone CLI tools but none are required by this repository.
+Python 3.11+ is supported; `.python-version` selects Python 3.15 for local development and CI. Install [uv](https://docs.astral.sh/uv/) first.
 
 ~~~sh
 uv python install
@@ -61,17 +61,25 @@ The synchronization implementation:
 
 1. Fetch the parent and fork refs into a temporary bare Git repository; do not check out or execute untrusted upstream code.
 2. Require the current fork HEAD to be an ancestor of the upstream HEAD.
-3. If the pending range changes `.github/workflows/`, apply the fork's `workflow_changes` mode. `review` holds the whole fork with status `needs review` and pushes nothing. `allow` continues to the push. `block` inspects the fork's Actions enablement and blocks the update when Actions are enabled or unverifiable. Ordinary code updates are never held by this step.
+3. If the pending range changes `.github/workflows/`, apply the fork's `workflow_changes` mode. `review` holds the whole fork with status `needs-review` and pushes nothing. `allow` continues to the push. `block` inspects the fork's Actions enablement and blocks the update when Actions are enabled or unverifiable. Ordinary code updates are never held by this step.
 4. Push the upstream commit with an ordinary non-force Git push. A competing branch update is rejected. Never force-push, rebase, merge, or rewrite commits.
 5. Preserve per-fork failures. On an API rate-limit response, stop processing immediately without retrying. The next daily run rechecks live repository state.
 
 The sync token is minted in two steps. The first requests Contents: write, Administration: read, and Workflows: write; if that fails (for example the App lacks Workflows), a fallback step mints the same token without Workflows: write. The code, not the token, enforces `review` and `block`; the token determines whether any workflow-file push succeeds, under `allow` and under `block` on forks with Actions disabled. A refused push is reported as "App lacks Workflows: write". `python -m fork_updater --print-sync-allow` reports whether any target uses `allow`; only Check setup uses it, to decide whether to probe the Workflows permission.
 
-App-authenticated pushes may trigger workflows you have deliberately enabled on destination forks. The guard covers workflow-file changes, not all third-party automations or code consumed by existing workflows. The setup guide asks for **Workflows: write**, and that permission applies to every repository the App is installed on, so install the App only on the repositories you need.
+App-authenticated pushes may trigger workflows you have deliberately enabled on destination forks. The guard covers workflow-file changes, not all third-party automations or code consumed by existing workflows. The setup guide asks for **Workflows: write**, and that permission applies to every repository the App is installed on, so choose the installation scope with that in mind. See [step 5 of the setup guide](SETUP.md#5-install-the-app).
 
 ## Dashboard and inventory
 
 The root-level `fork-inventory.json` is **observational only**. It is never consulted to authorize synchronization; `repositories.yml` remains the sole source of explicit policy overrides and private-fork sync opt-ins. The publishing jobs have narrowly scoped write permission to this repository to refresh the JSON and SVGs; the monitor and sync jobs retain their separate credential boundaries. A failed or blocked sync can still publish its report. An incomplete discovery does not erase the last complete inventory.
+
+### Sample dashboard
+
+These images use made-up forks, one for each inventory section. Your own dashboard appears at the top of your copy's README after the first Daily fork monitor run.
+
+<img src="../assets/readme/sample-overview.svg" alt="Sample Fork Status: ten made-up forks counted as discovered, public, private, synced, blocked, and needing review" width="100%">
+
+<img src="../assets/readme/sample-inventory.svg" alt="Sample Fork Inventory: made-up forks grouped by status, such as behind upstream, diverged, and up to date" width="100%">
 
 ### Read the inventory cards
 
@@ -118,9 +126,24 @@ To go beyond these settings, edit the code: `inventory.py` holds the data, `dash
 
 ## Reports
 
-Status values include identical, behind, ahead, diverged, unrelated, unavailable, needs review, synced, ignored, blocked, and error. A Compare API 404 explicitly stating that branches have no common ancestor is `unrelated` in the read-only inventory; other comparison 404s (missing or inaccessible upstream/branch) are `unavailable`. These are **not** proof that a fork is safe to update. In guarded preview/apply, both cases are `blocked` for auto-sync targets, and the job fails closed. Non-comparison 404s remain errors.
+| Status | What it means |
+| --- | --- |
+| `identical` | The fork matches upstream. |
+| `behind` | Upstream has new commits and the fork has none of its own, so it can be fast-forwarded. |
+| `ahead` | The fork has its own commits and is missing none from upstream. |
+| `diverged` | The fork and upstream each have commits the other lacks. |
+| `unrelated` | The branches have no common ancestor. |
+| `unavailable` | The comparison returned 404: the upstream or a branch is missing or can't be accessed. |
+| `synced` | Guarded sync fast-forwarded the fork. |
+| `current` | The fork already matched upstream when guarded sync fetched it. |
+| `needs-review` | Sync held the fork because upstream changed workflow files. Nothing was pushed. |
+| `blocked` | A safety check or missing access stopped the fork from being processed. |
+| `ignored` | The fork is archived or its policy is `ignore`. |
+| `error` | Something else failed, including any 404 outside the comparison. |
 
-**Daily read-only monitor exit policy:** A completed inventory can succeed with individual `error`, `blocked`, `unavailable`, or `unrelated` records. These stay visible in the job summary and JSON artifact, with a `review_needed` count and a GitHub Actions warning annotation. They are not silently dropped or retried. Global discovery failures and rate limits still stop the run and return a failing exit code. `needs review` is non-failing in every run: it is reported, but the exit code stays 0. Guarded preview/apply still fails if any target is `blocked` or errors. The JSON report and run summary distinguish processed, unsuccessful, and not-yet-processed forks.
+`unrelated` and `unavailable` are **not** proof that a fork is safe to update. In guarded preview/apply, both cases are `blocked` for auto-sync targets, and the job fails closed.
+
+**Daily read-only monitor exit policy:** A completed inventory can succeed with individual `error`, `blocked`, `unavailable`, or `unrelated` records. These stay visible in the job summary and JSON artifact, with a `review_needed` count and a GitHub Actions warning annotation. They are not silently dropped or retried. Global discovery failures and rate limits still stop the run and return a failing exit code. `needs-review` is non-failing in every run: it is reported, but the exit code stays 0. Guarded preview/apply still fails if any target is `blocked` or errors. The JSON report and run summary distinguish processed, unsuccessful, and not-yet-processed forks.
 
 Private repository names and statuses appear in the monitor artifact, so keep access to your reports restricted. Missing App access causes incomplete private discovery or an explicit per-repository warning, never an automatic private sync. The workflow makes no in-run retries.
 

@@ -11,22 +11,23 @@ updates only the forks you opt in, using fast-forward pushes.
 
 The dashboard is generated automatically from scheduled monitor and guarded
 synchronization reports. It reflects the **last published observations**, not a
-live GitHub API query. Timestamps are UTC. The dashboard refuses to merge into
-an inventory owned by a different account (`inventory owner mismatch`).
+live GitHub API query. Timestamps are UTC.
 
 Until the Daily fork monitor first runs, the images show `No observations yet`.
+See a [sample dashboard](docs/HOW-IT-WORKS.md#sample-dashboard) with every kind of
+fork. The links on this page to workflow runs, the inventory, and the control
+panel work in your own copy after setup.
 
-<img src="assets/fork-overview.svg" alt="Fork Status: counts of discovered, public, private, synced, and blocked forks" width="100%">
+<img src="assets/fork-overview.svg" alt="Fork Status: counts of discovered, public, private, synced, and blocked forks, and forks that need review" width="100%">
 
 <img src="assets/fork-inventory.svg" alt="Fork Inventory: public and private forks grouped by latest status" width="100%">
 
-[Inspect the persistent inventory](fork-inventory.json) (appears after the first Daily fork monitor run) ·
-[Daily monitor runs](../../actions/workflows/monitor.yml) ·
-[Guarded sync runs](../../actions/workflows/sync.yml)
+[Inspect the persistent inventory](fork-inventory.json) (appears after the first Daily fork monitor run)
 
 Change fork policies by ticking boxes in the pinned
 [Fork control panel](../../issues?q=is%3Aissue+is%3Aopen+label%3Afork-control-panel)
-issue. See [docs/SETUP.md](docs/SETUP.md) for how it works.
+issue. See [Use the control panel](docs/SETUP.md#9-use-the-control-panel) for
+how it works.
 
 Change colors, text sizes, columns, labels, and order in `dashboard.yml`. See
 [Customize the dashboard](docs/HOW-IT-WORKS.md#customize-the-dashboard).
@@ -42,7 +43,9 @@ sole source of explicit policy overrides and private-fork sync opt-ins.
 - **Control panel.** Tick boxes in one pinned issue to change fork policies. No file editing needed.
 - **Dashboard.** Status images and an inventory refresh after each run.
 
-Schedules run in UTC unless the workflow sets a `timezone:` line; step 6 of [docs/SETUP.md](docs/SETUP.md) explains how to change it.
+Everything runs on a free GitHub account, within its included Actions minutes.
+
+Schedules run in UTC unless the workflow sets a `timezone:` line; [step 6 of the setup guide](docs/SETUP.md#6-optional-set-your-time-zone) explains how to change it.
 
 ## Why it's safe
 

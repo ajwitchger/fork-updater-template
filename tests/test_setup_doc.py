@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 import yaml
 
+from fork_updater.inventory import VALID_STATUSES
 from fork_updater.template_update import RECIPE_ANCHOR, USER_OWNED_PATHS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,7 +133,7 @@ class SetupDocTests(unittest.TestCase):
     def test_setup_documents_workflow_modes(self):
         flat = " ".join(DOC.split())
         for text in ("workflow_changes", "`review` (the default)", "`allow`",
-                     "`block`", "needs review", "Workflows: write first",
+                     "`block`", "needs-review", "Workflows: write first",
                      "The code, not the token, enforces `review` and `block`",
                      "A workflow-file push needs the App to have Workflows: write",
                      "App lacks Workflows: write", "Administration: read stays",
@@ -142,7 +143,7 @@ class SetupDocTests(unittest.TestCase):
 
     def test_troubleshooting_covers_sync_results(self):
         section = DOC.split("### Sync results")[1]
-        for text in ("`needs review`", "workflow update refused", "GH006",
+        for text in ("`needs-review`", "workflow update refused", "GH006",
                      "fetch first", "non-fast-forward", "authentication failed",
                      "repository not found", "git push failed"):
             self.assertIn(text, section)
@@ -220,11 +221,13 @@ class SetupDocTests(unittest.TestCase):
 
     def test_how_it_works_keeps_reference_material(self):
         for text in ("Synchronization safety", "Never force-push",
-                     "identical, behind, ahead, diverged, unrelated, unavailable",
                      "observational only",
                      "uv run --locked python -m unittest discover -s tests -v",
                      "your-username/", "policy: monitor"):
             self.assertIn(text, HOW)
+        reports = HOW.split("## Reports")[1]
+        for status in VALID_STATUSES:
+            self.assertIn(f"| `{status}` |", reports)
         example = HOW.split("~~~yaml")[1].split("~~~")[0]
         self.assertIn("defaults:\n  policy: monitor", example)
         self.assertLessEqual(timezone_examples(HOW), {"America/Chicago"})
