@@ -148,3 +148,20 @@ To go beyond these settings, edit the code: `inventory.py` holds the data, `dash
 Private repository names and statuses appear in the monitor artifact, so keep access to your reports restricted. Missing App access causes incomplete private discovery or an explicit per-repository warning, never an automatic private sync. The workflow makes no in-run retries.
 
 Notifications, a persistent retry queue, and automatic conflict resolution are out of scope. The scheduled and manual sync paths make no in-run retries or implicit history changes.
+
+## Releases
+
+The template publishes its own releases with [Release Please](https://github.com/googleapis/release-please). Copies inherit the workflow but skip it, so your copy never publishes a release.
+
+Pull requests are squash-merged, and the title decides the next version:
+
+| Title starts with | Release |
+| --- | --- |
+| `fix:` | Patch, such as 1.0.0 to 1.0.1 |
+| `feat:` | Minor, such as 1.0.0 to 1.1.0 |
+| Any type with `!`, such as `feat!:` | Major, such as 1.0.0 to 2.0.0 |
+| `docs:`, `test:`, `ci:`, `chore:`, `refactor:` | None on its own |
+
+Release Please keeps one release pull request open with the next version and changelog. Merging it creates the `vX.Y.Z` tag and the GitHub release. The template needs **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**.
+
+`version.txt`, `CHANGELOG.md`, and `.release-please-manifest.json` are generated, so don't edit them by hand. The version in `pyproject.toml` is separate and isn't updated.

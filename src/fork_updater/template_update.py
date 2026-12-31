@@ -35,6 +35,7 @@ BOT_ENV = {
 }
 TEMPLATE_PATTERN = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 SHA_PATTERN = re.compile(r"^[0-9a-f]{7,40}$")
+VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
 
 
 class TemplateUpdateError(Exception):
@@ -180,6 +181,12 @@ def prepare_update(repo: Path, template_sha: str, *, template: str,
     return UpdateResult("ready", template_sha, kind, (), shown)
 
 
+def read_version(repo: Path, ref: str) -> str:
+    """Return the released template version at ref, or "" before the first release."""
+    text = _git(repo, "show", f"{ref}:version.txt", check=False).stdout.strip()
+    return text if VERSION_PATTERN.fullmatch(text) and text != "0.0.0" else ""
+
+
 BASE_LABELS = {"history": "history", "copied-from": "copied-from", "explicit": "input",
                "none": "none"}
 
@@ -224,11 +231,22 @@ def render_summary(result: UpdateResult, *, template: str, server_url: str,
     return text
 
 
-def render_pr_body(result: UpdateResult, *, template: str, server_url: str) -> str:
+def _version_lines(result: UpdateResult, template: str, server_url: str,
+                   old: str, new: str) -> list[str]:
+    if not new:
+        return []
+    change = f"{old} → {new}" if old and old != new else new
+    changelog = f"{server_url}/{template}/blob/{result.template_sha}/CHANGELOG.md"
+    return [f"Template version: {change} ([changelog]({changelog}))", ""]
+
+
+def render_pr_body(result: UpdateResult, *, template: str, server_url: str,
+                   old_version: str = "", new_version: str = "") -> str:
     link = f"{server_url}/{template}/commit/{result.template_sha}"
     return "\n".join([
         f"Updates this repository from [{template}@{result.template_sha[:7]}]({link}).",
         "",
+        *_version_lines(result, template, server_url, old_version, new_version),
         f"Template commit: `{result.template_sha}`",
         "",
         "These files are yours and were left as they are:",
@@ -289,7 +307,9 @@ def main(argv=None) -> int:
                 f"result={result.status}\ntemplate={template}\ntemplate_sha={sha}\n")
     if result.status == "ready":
         Path(args.pr_body).write_text(
-            render_pr_body(result, template=template, server_url=server_url),
+            render_pr_body(result, template=template, server_url=server_url,
+                           old_version=read_version(repo, "HEAD"),
+                           new_version=read_version(repo, sha)),
             encoding="utf-8")
     return 1 if result.status == "conflict" else 0
 

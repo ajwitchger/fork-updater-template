@@ -79,6 +79,10 @@ repository's secrets, before you merge, so only update from a template you
 trust. Merge the update pull request with **Create a merge commit**, not squash
 or rebase.
 
+Template releases follow [semantic versioning](https://semver.org/). `version.txt`
+shows the template version your copy last picked up, and `CHANGELOG.md` lists
+what changed. See [Releases](docs/HOW-IT-WORKS.md#releases).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
