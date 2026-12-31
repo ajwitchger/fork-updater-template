@@ -19,6 +19,8 @@ from .panel import PANEL_LABEL
 State = Literal["pass", "warn", "fail"]
 MARKS = {"pass": "✅", "warn": "⚠️", "fail": "❌"}
 SKIPPED = "skipped: missing credentials"
+FIX_CREDENTIALS = ("Fix App client ID variable and App private key secret first, "
+                   "then run Check setup again.")
 SETTINGS = "Settings > Secrets and variables > Actions"
 
 
@@ -63,8 +65,7 @@ def _update_permissions(credentials: bool, probe_ok: bool,
             "UPDATE_APP_PRIVATE_KEY secret for the separate update App, or "
             "remove both to use the main App.")
     if not credentials and update_app != "both":
-        return Check(name, "fail", SKIPPED,
-                     "Fix the two checks above, then run Check setup again.")
+        return Check(name, "fail", SKIPPED, FIX_CREDENTIALS)
     if probe_ok:
         detail = "the update workflow can open pull requests"
         if update_app == "both":
@@ -74,8 +75,8 @@ def _update_permissions(credentials: bool, probe_ok: bool,
         name, "fail",
         "the App cannot get Workflows and Pull requests permissions on "
         "this repository",
-        "In the App's settings under Permissions, set Workflows: read & "
-        "write and Pull requests: read & write. If you set the App up "
+        "In the App's settings under Permissions, set Workflows: read "
+        "and write and Pull requests: read and write. If you set the App up "
         "before these were added, open the App's installation page and "
         "accept the new permissions; until you do, the old ones stay in "
         "effect.")
@@ -88,8 +89,7 @@ def _workflow_allow(credentials: bool, sync_allow: bool,
         return Check(name, "pass",
                      "skipped: no sync target uses workflow_changes allow")
     if not credentials:
-        return Check(name, "fail", SKIPPED,
-                     "Fix the two checks above, then run Check setup again.")
+        return Check(name, "fail", SKIPPED, FIX_CREDENTIALS)
     if probe_ok:
         return Check(name, "pass",
                      "the App can push workflow file changes to forks")
@@ -97,7 +97,7 @@ def _workflow_allow(credentials: bool, sync_allow: bool,
         name, "fail",
         "workflow_changes allow is configured but the App cannot get the "
         "Workflows permission",
-        "In the App's settings under Permissions, set Workflows: Read and "
+        "In the App's settings under Permissions, set Workflows: read and "
         "write, then accept the new permissions on the App's installation "
         "page. Or set workflow_changes to review.")
 
@@ -129,11 +129,9 @@ def evaluate(*, owner: str, repository: str, has_client_id: bool,
     credentials = has_client_id and has_private_key
     if not credentials:
         checks.append(Check(
-            "App token (read)", "fail", SKIPPED,
-            "Fix the two checks above, then run Check setup again."))
+            "App token (read)", "fail", SKIPPED, FIX_CREDENTIALS))
         checks.append(Check(
-            "App permissions", "fail", SKIPPED,
-            "Fix the two checks above, then run Check setup again."))
+            "App permissions", "fail", SKIPPED, FIX_CREDENTIALS))
     else:
         checks.append(
             Check("App token (read)", "pass", "a read-only token was created")
@@ -150,7 +148,7 @@ def evaluate(*, owner: str, repository: str, has_client_id: bool,
                 "App permissions", "fail",
                 "the App cannot get the permissions this repository needs",
                 "In the App's settings under Permissions, set Contents: read "
-                "& write and Administration: read. Under Install App, make "
+                "and write and Administration: read. Under Install App, make "
                 "sure this repository is included in the installation, then "
                 "accept the updated permissions on the installation page."))
 

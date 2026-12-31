@@ -116,8 +116,8 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(
             check.detail, "the App cannot get Workflows and Pull requests "
             "permissions on this repository")
-        self.assertIn("Workflows: read & write", check.fix)
-        self.assertIn("Pull requests: read & write", check.fix)
+        self.assertIn("Workflows: read and write", check.fix)
+        self.assertIn("Pull requests: read and write", check.fix)
         self.assertIn("accept the new permissions", check.fix)
 
     def test_update_probe_success_passes(self):
@@ -192,7 +192,7 @@ class EvaluateTests(unittest.TestCase):
     def test_workflow_sync_fails_with_fix_when_probe_fails(self):
         check = by_name(run_evaluate(sync_allow=True, allow_probe_ok=False))[ALLOW]
         self.assertEqual(check.state, "fail")
-        self.assertIn("Workflows: Read and write", check.fix)
+        self.assertIn("Workflows: read and write", check.fix)
 
     def test_workflow_sync_fails_when_credentials_missing(self):
         checks = run_evaluate(sync_allow=True, has_private_key=False,
