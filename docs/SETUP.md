@@ -10,7 +10,9 @@ credential you create once. Nobody else gets access to it.
 ## 1. Use this template
 
 1. On the template page, choose **Use this template > Create a new repository**.
-2. Set the owner to your personal account.
+2. Set the owner to your personal account. The control panel only accepts edits
+   from the account that owns the repository, so it doesn't work in a copy owned
+   by an organization.
 3. Choose **Private**.
 
 Private matters: the dashboard lists your fork names, and a private fork's
@@ -105,11 +107,13 @@ saved.
 1. On the App's settings page, choose **Install App**, then **Install** next
    to your account.
 2. Pick the repositories the App can reach:
-   - **All repositories** is the easiest. New forks are watched without any
-     further steps.
-   - **Only select repositories** is tighter. Select this repository and every
-     fork you want watched or synced. Forks you create later must be added by
-     hand.
+   - **All repositories** is the easiest. New forks are covered without further
+     steps. It also gives the App standing access to every repository you own,
+     including private ones and non-forks. Each sync run's write token is still
+     limited to the forks being synced.
+   - **Only select repositories** is tighter. Select this repository, every fork
+     you want synced, and any private fork you want watched. Public forks are
+     watched either way. Add later forks by hand if they need access.
 3. Choose **Install**.
 
 ## 6. Optional: set your time zone
@@ -144,8 +148,10 @@ Check setup only reads. It never changes any repository.
 ## 8. Run the monitor
 
 1. Choose **Daily fork monitor**, then **Run workflow**.
-2. If the dashboard step stops with `inventory owner mismatch`, see
-   Troubleshooting. A copy of the template starts with someone else's inventory.
+2. If the dashboard step stops with `inventory owner mismatch`, your copy
+   contains another account's inventory. This can happen if you copied someone's
+   working repository instead of the template. See
+   [Troubleshooting](#troubleshooting).
 3. When it finishes, open the repository's front page. The dashboard shows
    every fork it found and its status.
 
@@ -206,7 +212,7 @@ repository, to choose what sync does when upstream changed
 `.github/workflows/`:
 
 - `review` (the default): sync pushes nothing and reports the fork as
-  `needs review`. Sync it yourself, or set `allow` for that fork.
+  `needs-review`. Sync it yourself, or set `allow` for that fork.
 - `allow`: sync pushes the change. Upstream workflow code may then run on that
   fork if it has Actions enabled, with that fork's secrets. Use `allow` only
   for upstreams you trust.
@@ -314,8 +320,9 @@ stop, open the **Actions** tab and re-enable the workflows.
 
 ## Troubleshooting
 
-The first table has one row for each line of the Check setup summary. The
-second has one row for each result sync can report.
+The first table covers every line of the Check setup summary, plus problems with
+the control panel, template updates, and the dashboard. The second covers sync
+results that need attention.
 
 | Check | What it means | Fix |
 |---|---|---|
@@ -329,13 +336,13 @@ second has one row for each result sync can report.
 | Panel says it was out of date | The panel was changed after the tick, for example by a hand edit to `repositories.yml` or an earlier panel change saved while you were still ticking. Nothing was applied. | The panel refreshed itself. Tick the box again on the new panel. |
 | Panel change not applied | The edit wasn't made by the repository owner, the run hadn't finished yet, or an error comment says why. | Read the comment on the panel issue. Tick again on the refreshed panel, after any run in progress finishes. |
 | Panel not pinned | GitHub pinning is best-effort and can fail. | Nothing is wrong. Use the `fork-control-panel` label filter in Issues, or pin the issue by hand. |
-| Update permissions | The App (or the separate update App) can't get Workflows and Pull requests permissions on this repository. If only one of `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY` is set, that is reported too. | In the App's settings under Permissions, set Workflows: read & write and Pull requests: read & write. If you set the App up before these were added, open the App's installation page and accept the new permissions; until you do, the old ones stay in effect. For a partly set update App, set both the variable and the secret, or remove both. |
-| Workflow sync permission | `workflow_changes` is `allow` for a fork, but the App can't get Workflows: write. | In the App's settings under Permissions, set Workflows: read & write, then accept the new permissions on the installation page. Or set `workflow_changes` to `review`. |
+| Update permissions | The App (or the separate update App) can't get Workflows and Pull requests permissions on this repository. If only one of `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY` is set, that is reported too. | In the App's settings under Permissions, set Workflows: read and write and Pull requests: read and write. If you set the App up before these were added, open the App's installation page and accept the new permissions; until you do, the old ones stay in effect. For a partly set update App, set both the variable and the secret, or remove both. |
+| Workflow sync permission | `workflow_changes` is `allow` for a fork, but the App can't get Workflows: write. | In the App's settings under Permissions, set Workflows: read and write, then accept the new permissions on the installation page. Or set `workflow_changes` to `review`. |
 | Update from template stopped: conflicts | The template and your copy changed the same lines. Nothing was pushed. | Follow [Update from the template by hand](#update-from-the-template-by-hand). |
 | Update from template reports conflicts in files you never changed | You squash- or rebase-merged an earlier update pull request. The template commit it merged is no longer in your history, so the next run can't tell where it left off. | Run the workflow again with the **merge_base** input set to the template commit you last merged. The earlier pull request's description shows it as "Template commit", and the run summary prints the merge base it used. Merge future update pull requests with **Create a merge commit**. |
 | Update from template: not created from a template | This repository wasn't created from a template, so GitHub has no template to read. | Run the workflow again and set the **template** input to `owner/name` of the template. |
 | `Configuration invalid: dashboard.yml: ...` | `dashboard.yml` has a misspelled setting or a value that isn't allowed. The dashboard keeps its last images until you fix it; monitoring and sync still run. | The message names the setting and what it accepts. See [Customize the dashboard](HOW-IT-WORKS.md#customize-the-dashboard). |
-| Dashboard step: `inventory owner mismatch` | The committed `fork-inventory.json` came from another account. | Delete `fork-inventory.json`, `assets/fork-overview.svg`, and `assets/fork-inventory.svg` on `main`, then run **Daily fork monitor** again. It writes a new inventory for your account. |
+| Dashboard step: `inventory owner mismatch` | The committed `fork-inventory.json` came from another account. The dashboard never merges your forks into someone else's inventory. | Delete `fork-inventory.json`, `assets/fork-overview.svg`, and `assets/fork-inventory.svg` on `main`, then run **Daily fork monitor** again. It writes a new inventory for your account. |
 
 If "App token (read)" and "App permissions" show "skipped: missing
 credentials", fix "App client ID variable" and "App private key secret" first.
@@ -345,7 +352,7 @@ The rest follow.
 
 | Result | What it means | Fix |
 |---|---|---|
-| `needs review` | Upstream changed `.github/workflows/` and `workflow_changes` is `review`, so nothing was pushed. | Sync the fork yourself, or set `workflow_changes` to `allow` for it (see step 10). |
+| `needs-review` | Upstream changed `.github/workflows/` and `workflow_changes` is `review`, so nothing was pushed. | Sync the fork yourself, or set `workflow_changes` to `allow` for it (see step 10). |
 | `upstream comparison unavailable` (404) | GitHub cannot resolve a repository or branch with the current token. The monitor reports `unavailable`. Guarded sync reports `blocked`, skips the fork and fails the run. | Verify both default branches and upstream access. A token scoped to your fork may lack access to a private parent in another account. Keep auto-sync enabled to retry daily, or sync manually with authorized access. |
 | `workflow update refused` | The push was refused without the Workflows permission. App lacks Workflows: write. | Give the App Workflows: write (also needed for `block` on forks with Actions disabled), or set `workflow_changes` to `review`. |
 | `protected branch refused the push` (GH006) | Branch protection on the fork rejected the push. | Let the App bypass branch protection on the fork, or sync it manually. |
