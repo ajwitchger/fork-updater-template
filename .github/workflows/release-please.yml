@@ -3,6 +3,12 @@ name: Release Please
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 2.0.0. It must be higher than the current one.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,7 +20,11 @@ concurrency:
 jobs:
   release:
     # Only the template publishes releases. Copies inherit this file and skip it.
-    if: github.ref == 'refs/heads/main' && github.event.repository.is_template == true
+    # Only the repository owner can start or re-run a manual release.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event.repository.is_template == true &&
+      (github.event_name == 'push' ||
+      (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -22,6 +32,38 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+      # An empty Release-As commit works even when nothing else is waiting for a release.
+      - name: Request the version entered by hand
+        id: request
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          number='(0|[1-9][0-9]*)'
+          if [[ ! "$VERSION" =~ ^$number\.$number\.$number$ ]]; then
+            echo "::error::Enter the version as three numbers, such as 2.0.0."
+            exit 1
+          fi
+          current="$(gh api "repos/$GH_REPO/contents/version.txt?ref=main" \
+            -H "Accept: application/vnd.github.raw+json")"
+          if [[ "$VERSION" == "$current" ]]; then
+            echo "version.txt is already $VERSION. Finishing that release if it wasn't published."
+            exit 0
+          fi
+          if [[ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]]; then
+            echo "::error::$VERSION is lower than the current version, $current."
+            exit 1
+          fi
+          head="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          tree="$(gh api "repos/$GH_REPO/git/commits/$head" --jq .tree.sha)"
+          commit="$(gh api "repos/$GH_REPO/git/commits" --jq .sha \
+            -f message="chore: release $VERSION"$'\n\n'"Release-As: $VERSION" \
+            -f tree="$tree" -f "parents[]=$head")"
+          gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$commit" --silent
+          echo "requested=true" >> "$GITHUB_OUTPUT"
       - name: Open or update the release pull request
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
@@ -32,6 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          REQUESTED: ${{ steps.request.outputs.requested }}
         # A fork can use the same branch name, so only accept this repository's branch.
         run: |
           set -euo pipefail
@@ -39,6 +82,10 @@ jobs:
             --json number,headRefOid,isCrossRepository \
             --jq '.[] | select(.isCrossRepository == false) | "\(.number) \(.headRefOid)"')"
           if [[ -z "$pr" ]]; then
+            if [[ "$REQUESTED" == true ]]; then
+              echo "::error::The requested version has no release pull request. Re-run this workflow."
+              exit 1
+            fi
             echo "Nothing to release."
             exit 0
           fi

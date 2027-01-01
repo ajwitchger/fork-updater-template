@@ -168,17 +168,7 @@ A title that doesn't follow this format, such as `Add a setting`, still merges, 
 
 Keep the description out of the squash message when you merge. Release Please reads the whole commit message, so wording such as `BREAKING CHANGE:` in a description could change the version.
 
-To release a specific version, add this block to a pull request's description before you merge it, with your own summary and version:
-
-```text
-BEGIN_COMMIT_OVERRIDE
-fix: correct a status
-
-Release-As: 2.0.0
-END_COMMIT_OVERRIDE
-```
-
-Release Please uses the block instead of that pull request's whole commit message.
+To release a specific version, open **Actions > Release Please > Run workflow** on `main` and enter a version higher than the current one, such as `2.0.0`. The run adds an empty commit to `main` that requests the version, then publishes it the same way. Only the repository owner can do this. The job skips for anyone else.
 
 If a release run fails, re-run it. It picks up where it stopped.
 
