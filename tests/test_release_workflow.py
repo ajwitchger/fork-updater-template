@@ -1,5 +1,10 @@
 """Only the template publishes releases."""
+import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -29,12 +34,56 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(self.job["permissions"], {
             "contents": "write", "issues": "write", "pull-requests": "write"})
 
-    def test_action_is_pinned_and_gets_no_app_credentials(self):
-        [step] = self.job["steps"]
-        self.assertRegex(step["uses"],
+    def test_actions_are_pinned_and_get_no_app_credentials(self):
+        propose, merge, publish, confirm = self.job["steps"]
+        self.assertRegex(propose["uses"],
                          r"^googleapis/release-please-action@[0-9a-f]{40}$")
-        self.assertEqual(step["with"], {
+        self.assertEqual(publish["uses"], propose["uses"])
+        self.assertEqual(propose["with"], {
             "release-type": "simple", "target-branch": "main"})
+        self.assertEqual(publish["with"], {
+            **propose["with"], "skip-github-pull-request": "true"})
+        self.assertEqual(merge["env"]["GH_TOKEN"], "${{ github.token }}")
+        self.assertEqual(publish["if"], "steps.merge.outputs.merged == 'true'")
+        self.assertIn("steps.publish.outputs.releases_created != 'true'", confirm["if"])
+
+    def merge(self, pulls, merge_exit=0):
+        """Run the merge step with a fake gh; return exit code, merge calls and outputs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "pulls.json").write_text(json.dumps(pulls), encoding="utf-8")
+            (tmp / "output").touch()
+            (tmp / "calls").touch()
+            gh = tmp / "gh"
+            gh.write_text(
+                '#!/usr/bin/env bash\n'
+                'if [[ "$2" == list ]]; then exec jq -r "${@: -1}" "$TMP_DIR/pulls.json"; fi\n'
+                'echo "$*" >> "$TMP_DIR/calls"\n'
+                f'exit {merge_exit}\n', encoding="utf-8")
+            gh.chmod(0o755)
+            done = subprocess.run(
+                ["bash", "-c", self.job["steps"][1]["run"]], capture_output=True, check=False,
+                env={**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                     "TMP_DIR": str(tmp), "GITHUB_OUTPUT": str(tmp / "output")})
+            return (done.returncode, (tmp / "calls").read_text(encoding="utf-8"),
+                    (tmp / "output").read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(shutil.which("jq"), "needs jq")
+    def test_merges_only_this_repositorys_release_pull_request(self):
+        ours = {"number": 9, "headRefOid": "abc", "isCrossRepository": False}
+        fork = {"number": 8, "headRefOid": "bad", "isCrossRepository": True}
+        merged = (0, "pr merge 9 --squash --match-head-commit abc\n", "merged=true\n")
+        self.assertEqual(self.merge([ours]), merged)
+        self.assertEqual(self.merge([fork, ours]), merged)
+        self.assertEqual(self.merge([fork]), (0, "", ""))
+        self.assertEqual(self.merge([]), (0, "", ""))
+
+    @unittest.skipUnless(shutil.which("jq"), "needs jq")
+    def test_failed_merge_publishes_nothing(self):
+        ours = {"number": 9, "headRefOid": "abc", "isCrossRepository": False}
+        code, _, output = self.merge([ours], merge_exit=1)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(output, "")
 
     @unittest.skipUnless((ROOT / "version.txt").exists(), "version.txt belongs to the template")
     def test_version_file_is_semantic(self):

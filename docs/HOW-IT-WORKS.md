@@ -153,6 +153,8 @@ Notifications, a persistent retry queue, and automatic conflict resolution are o
 
 The template publishes its own releases with [Release Please](https://github.com/googleapis/release-please). Copies inherit the workflow but skip it, so your copy never publishes a release.
 
+After each merge to `main`, the workflow works out the next version. If there is one, it opens a release pull request, merges it, and publishes the `vX.Y.Z` tag and GitHub release, with no second review.
+
 Pull requests are squash-merged with only the title as the commit message, so the title decides the next version:
 
 | Title starts with | Release |
@@ -166,7 +168,7 @@ A title that doesn't follow this format, such as `Add a setting`, still merges, 
 
 Keep the description out of the squash message when you merge. Release Please reads the whole commit message, so wording such as `BREAKING CHANGE:` in a description could change the version.
 
-To release a specific version, edit the description of a pull request merged since the last release and add this block, with your own summary and version:
+To release a specific version, add this block to a pull request's description before you merge it, with your own summary and version:
 
 ```text
 BEGIN_COMMIT_OVERRIDE
@@ -176,9 +178,9 @@ Release-As: 2.0.0
 END_COMMIT_OVERRIDE
 ```
 
-Release Please uses the block instead of that pull request's whole commit message, the next time its workflow runs. To apply it right away, re-run the latest **Release Please** run.
+Release Please uses the block instead of that pull request's whole commit message.
 
-Release Please keeps one release pull request open with the next version and changelog. Merging it creates the `vX.Y.Z` tag and the GitHub release. Check the version before you merge it.
+If a release run fails, re-run it. It picks up where it stopped.
 
 The template needs two repository settings:
 

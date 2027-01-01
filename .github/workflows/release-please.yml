@@ -22,7 +22,40 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+      - name: Open or update the release pull request
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           release-type: simple
           target-branch: main
+      - name: Merge the release pull request
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # A fork can use the same branch name, so only accept this repository's branch.
+        run: |
+          set -euo pipefail
+          pr="$(gh pr list --state open --base main --head release-please--branches--main \
+            --json number,headRefOid,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false) | "\(.number) \(.headRefOid)"')"
+          if [[ -z "$pr" ]]; then
+            echo "Nothing to release."
+            exit 0
+          fi
+          read -r number head <<< "$pr"
+          gh pr merge "$number" --squash --match-head-commit "$head"
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+      # GITHUB_TOKEN merges don't start another run, so publish the release here.
+      - name: Publish the release
+        id: publish
+        if: steps.merge.outputs.merged == 'true'
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          release-type: simple
+          target-branch: main
+          skip-github-pull-request: true
+      - name: Confirm the release was published
+        if: steps.merge.outputs.merged == 'true' && steps.publish.outputs.releases_created != 'true'
+        run: |
+          echo "::error::The release pull request was merged but not published. Re-run this workflow."
+          exit 1
