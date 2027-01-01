@@ -83,7 +83,14 @@ class PullRequestTitleTests(unittest.TestCase):
         for name in types:
             with self.subTest(type=name):
                 self.assertEqual(sum(f"`{name}:`" in row for row in rows), 1)
-        self.assertIn("`BREAKING CHANGE:`", section)
+
+    def test_release_docs_name_the_title_only_setting_and_version_override(self):
+        section = (ROOT / "docs/HOW-IT-WORKS.md").read_text(
+            encoding="utf-8").split("## Releases")[1]
+        self.assertIn("set the default commit message to **Pull request title**", section)
+        block = re.search(r"^BEGIN_COMMIT_OVERRIDE\n(.+?)\nEND_COMMIT_OVERRIDE$", section,
+                          re.M | re.S).group(1)
+        self.assertRegex(block, r"^fix: .+\n\nRelease-As: \d+\.\d+\.\d+$")
 
     def test_rejects_other_titles(self):
         for title in ("Update from template", "feat add", "feature: x", "feat:",

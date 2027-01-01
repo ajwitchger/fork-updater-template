@@ -153,23 +153,34 @@ Notifications, a persistent retry queue, and automatic conflict resolution are o
 
 The template publishes its own releases with [Release Please](https://github.com/googleapis/release-please). Copies inherit the workflow but skip it, so your copy never publishes a release.
 
-Pull requests are squash-merged, with the title and description as the commit message. Release Please reads both. The title normally decides the next version:
+Pull requests are squash-merged with only the title as the commit message, so the title decides the next version:
 
 | Title starts with | Release |
 | --- | --- |
 | `fix:`, `perf:`, `revert:` | Patch, such as 1.0.0 to 1.0.1 |
 | `feat:` | Minor, such as 1.0.0 to 1.1.0 |
 | Any type with `!`, such as `feat!:` | Major, such as 1.0.0 to 2.0.0 |
-| `docs:`, `style:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | None on its own |
+| `docs:`, `style:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | None |
 
-The description can raise the version or trigger a release too, whatever the title says:
+Keep the description out of the squash message when you merge. Release Please reads the whole commit message, so wording such as `BREAKING CHANGE:` in a description could change the version.
 
-- A paragraph starting with `BREAKING CHANGE:` makes it a major release.
-- A paragraph starting with a type from the table, such as `fix:`, counts as another change of that type.
-- A `Release-As: 2.0.0` line at the end sets that exact version.
+To release a specific version, edit the description of a pull request merged since the last release and add this block, with your own summary and version:
 
-The title check doesn't look at the description, so avoid starting a paragraph with these unless you mean it. Check the version on the release pull request before you merge it.
+```text
+BEGIN_COMMIT_OVERRIDE
+fix: correct a status
 
-Release Please keeps one release pull request open with the next version and changelog. Merging it creates the `vX.Y.Z` tag and the GitHub release. The template needs **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**.
+Release-As: 2.0.0
+END_COMMIT_OVERRIDE
+```
+
+Release Please uses the block instead of that pull request's whole commit message, the next time its workflow runs. To apply it right away, re-run the latest **Release Please** run.
+
+Release Please keeps one release pull request open with the next version and changelog. Merging it creates the `vX.Y.Z` tag and the GitHub release. Check the version before you merge it.
+
+The template needs two repository settings:
+
+- **Settings > General > Pull Requests > Allow squash merging:** set the default commit message to **Pull request title**.
+- **Settings > Actions > General:** turn on **Allow GitHub Actions to create and approve pull requests**.
 
 `version.txt`, `CHANGELOG.md`, and `.release-please-manifest.json` are generated, so don't edit them by hand. The version in `pyproject.toml` is separate and isn't updated.

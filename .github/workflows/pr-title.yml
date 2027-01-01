@@ -9,9 +9,9 @@ permissions: {}
 
 jobs:
   check:
-    # Squash merges use the pull request title and description as the commit
-    # message, and Release Please reads both to pick the next version. This checks
-    # only the title. Copies don't publish releases.
+    # Squash merges use only the pull request title as the commit message, and
+    # Release Please reads it to pick the next version. This relies on the default
+    # squash message setting in docs/HOW-IT-WORKS.md. Copies don't publish releases.
     if: github.event.repository.is_template == true
     runs-on: ubuntu-latest
     timeout-minutes: 5
