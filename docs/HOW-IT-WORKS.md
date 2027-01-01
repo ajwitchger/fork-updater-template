@@ -153,14 +153,22 @@ Notifications, a persistent retry queue, and automatic conflict resolution are o
 
 The template publishes its own releases with [Release Please](https://github.com/googleapis/release-please). Copies inherit the workflow but skip it, so your copy never publishes a release.
 
-Pull requests are squash-merged, and the title decides the next version:
+Pull requests are squash-merged, with the title and description as the commit message. Release Please reads both. The title normally decides the next version:
 
 | Title starts with | Release |
 | --- | --- |
-| `fix:` | Patch, such as 1.0.0 to 1.0.1 |
+| `fix:`, `perf:`, `revert:` | Patch, such as 1.0.0 to 1.0.1 |
 | `feat:` | Minor, such as 1.0.0 to 1.1.0 |
 | Any type with `!`, such as `feat!:` | Major, such as 1.0.0 to 2.0.0 |
-| `docs:`, `test:`, `ci:`, `chore:`, `refactor:` | None on its own |
+| `docs:`, `style:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | None on its own |
+
+The description can raise the version or trigger a release too, whatever the title says:
+
+- A paragraph starting with `BREAKING CHANGE:` makes it a major release.
+- A paragraph starting with a type from the table, such as `fix:`, counts as another change of that type.
+- A `Release-As: 2.0.0` line at the end sets that exact version.
+
+The title check doesn't look at the description, so avoid starting a paragraph with these unless you mean it. Check the version on the release pull request before you merge it.
 
 Release Please keeps one release pull request open with the next version and changelog. Merging it creates the `vX.Y.Z` tag and the GitHub release. The template needs **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**.
 

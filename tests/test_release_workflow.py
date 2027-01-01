@@ -75,6 +75,16 @@ class PullRequestTitleTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(self.check(title), 0)
 
+    def test_release_docs_cover_every_accepted_type(self):
+        types = re.search(r"\^\(([a-z|]+)\)", self.step["run"]).group(1).split("|")
+        section = (ROOT / "docs/HOW-IT-WORKS.md").read_text(
+            encoding="utf-8").split("## Releases")[1]
+        rows = [line for line in section.splitlines() if line.startswith("| `")]
+        for name in types:
+            with self.subTest(type=name):
+                self.assertEqual(sum(f"`{name}:`" in row for row in rows), 1)
+        self.assertIn("`BREAKING CHANGE:`", section)
+
     def test_rejects_other_titles(self):
         for title in ("Update from template", "feat add", "feature: x", "feat:",
                       "$(exit 0)", ""):
