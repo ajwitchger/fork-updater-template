@@ -1,8 +1,5 @@
-"""Only the template publishes releases, and only with Conventional Commit titles."""
-import json
-import os
+"""Only the template publishes releases."""
 import re
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -36,67 +33,22 @@ class ReleaseWorkflowTests(unittest.TestCase):
         [step] = self.job["steps"]
         self.assertRegex(step["uses"],
                          r"^googleapis/release-please-action@[0-9a-f]{40}$")
-        self.assertEqual(step["with"], {"target-branch": "main"})
+        self.assertEqual(step["with"], {
+            "release-type": "simple", "target-branch": "main"})
 
-    def test_config_is_one_simple_package(self):
-        config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
-        self.assertEqual(config["release-type"], "simple")
-        self.assertEqual(config["packages"], {".": {}})
-
-    @unittest.skipUnless((ROOT / "version.txt").exists(), "release files belong to the template")
-    def test_version_files_agree(self):
+    @unittest.skipUnless((ROOT / "version.txt").exists(), "version.txt belongs to the template")
+    def test_version_file_is_semantic(self):
+        # Release Please updates this file but never creates it.
         version = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
-        self.assertTrue(re.fullmatch(r"\d+\.\d+\.\d+", version))
-        manifest = json.loads(
-            (ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest, {".": version})
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
 
-
-class PullRequestTitleTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.workflow = load("pr-title.yml")
-        cls.job = cls.workflow["jobs"]["check"]
-        [cls.step] = cls.job["steps"]
-
-    def check(self, title):
-        return subprocess.run(["bash", "-c", self.step["run"]], capture_output=True,
-                              env={**os.environ, "PR_TITLE": title}, check=False).returncode
-
-    def test_template_only_without_permissions(self):
-        self.assertEqual(self.job["if"], "github.event.repository.is_template == true")
-        self.assertEqual(self.workflow["permissions"], {})
-        self.assertNotIn("${{", self.step["run"])
-
-    def test_accepts_conventional_titles(self):
-        for title in ("feat: add a setting", "fix(sync): correct a status",
-                      "feat!: drop a setting", "refactor(api)!: rename",
-                      "chore(main): release 1.0.0"):
-            with self.subTest(title=title):
-                self.assertEqual(self.check(title), 0)
-
-    def test_release_docs_cover_every_accepted_type(self):
-        types = re.search(r"\^\(([a-z|]+)\)", self.step["run"]).group(1).split("|")
-        section = (ROOT / "docs/HOW-IT-WORKS.md").read_text(
-            encoding="utf-8").split("## Releases")[1]
-        rows = [line for line in section.splitlines() if line.startswith("| `")]
-        for name in types:
-            with self.subTest(type=name):
-                self.assertEqual(sum(f"`{name}:`" in row for row in rows), 1)
-
-    def test_release_docs_name_the_title_only_setting_and_version_override(self):
+    def test_docs_name_the_title_only_setting_and_version_override(self):
         section = (ROOT / "docs/HOW-IT-WORKS.md").read_text(
             encoding="utf-8").split("## Releases")[1]
         self.assertIn("set the default commit message to **Pull request title**", section)
         block = re.search(r"^BEGIN_COMMIT_OVERRIDE\n(.+?)\nEND_COMMIT_OVERRIDE$", section,
                           re.M | re.S).group(1)
         self.assertRegex(block, r"^fix: .+\n\nRelease-As: \d+\.\d+\.\d+$")
-
-    def test_rejects_other_titles(self):
-        for title in ("Update from template", "feat add", "feature: x", "feat:",
-                      "$(exit 0)", ""):
-            with self.subTest(title=title):
-                self.assertEqual(self.check(title), 1)
 
 
 if __name__ == "__main__":

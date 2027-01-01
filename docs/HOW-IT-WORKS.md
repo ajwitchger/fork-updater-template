@@ -162,6 +162,8 @@ Pull requests are squash-merged with only the title as the commit message, so th
 | Any type with `!`, such as `feat!:` | Major, such as 1.0.0 to 2.0.0 |
 | `docs:`, `style:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | None |
 
+A title that doesn't follow this format, such as `Add a setting`, still merges, but is left out of releases and the changelog.
+
 Keep the description out of the squash message when you merge. Release Please reads the whole commit message, so wording such as `BREAKING CHANGE:` in a description could change the version.
 
 To release a specific version, edit the description of a pull request merged since the last release and add this block, with your own summary and version:
@@ -183,4 +185,4 @@ The template needs two repository settings:
 - **Settings > General > Pull Requests > Allow squash merging:** set the default commit message to **Pull request title**.
 - **Settings > Actions > General:** turn on **Allow GitHub Actions to create and approve pull requests**.
 
-`version.txt`, `CHANGELOG.md`, and `.release-please-manifest.json` are generated, so don't edit them by hand. The version in `pyproject.toml` is separate and isn't updated.
+Release Please updates `version.txt` and `CHANGELOG.md`, so don't edit them by hand. The version in `pyproject.toml` is separate and isn't updated.
