@@ -34,6 +34,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
             "(github.event_name == 'push' || (github.actor == github.repository_owner && "
             "github.triggering_actor == github.repository_owner))")
 
+    def test_release_pull_requests_start_no_test_run(self):
+        # GitHub holds their runs for approval, then fails them when the release merges.
+        self.assertEqual(load("tests.yml")["on"], {
+            "pull_request": {"paths-ignore": ["CHANGELOG.md", "version.txt"]},
+            "push": {"branches": ["main"]}})
+
     def test_waiting_runs_are_never_canceled(self):
         self.assertEqual(self.workflow["concurrency"], {
             "group": "fork-updater-release", "cancel-in-progress": "false", "queue": "max"})

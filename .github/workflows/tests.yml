@@ -2,6 +2,8 @@ name: Tests
 
 on:
   pull_request:
+    # Release pull requests change only these files. Their changes are already tested.
+    paths-ignore: [CHANGELOG.md, version.txt]
   push:
     branches: [main]
 
