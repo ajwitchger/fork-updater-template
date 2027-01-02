@@ -75,9 +75,9 @@ The root-level `fork-inventory.json` is **observational only**. It is never cons
 
 ### Sample dashboard
 
-These images use made-up forks, one for each inventory section. Your own dashboard appears at the top of your copy's README after the first Daily fork monitor run.
+These images use made-up forks, two for each inventory section, and the default settings. Your own dashboard appears at the top of your copy's README after the first Daily fork monitor run.
 
-<img src="../assets/readme/sample-overview.svg" alt="Sample Fork Status: ten made-up forks counted as discovered, public, private, synced, blocked, and needing review" width="100%">
+<img src="../assets/readme/sample-overview.svg" alt="Sample Fork Status: twenty made-up forks counted as discovered, public, private, synced, blocked, and needing review" width="100%">
 
 <img src="../assets/readme/sample-inventory.svg" alt="Sample Fork Inventory: made-up forks grouped by status, such as behind upstream, diverged, and up to date" width="100%">
 

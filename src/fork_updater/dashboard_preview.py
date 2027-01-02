@@ -15,21 +15,33 @@ from .dashboard_svg import render_inventory, render_overview
 from .inventory import SCHEMA_VERSION, empty_inventory, merge_inventory
 
 SAMPLE_OWNER = "example-user"
-# One fork for each inventory section: name, visibility, policy, status, extras.
+# Two forks for each inventory section, so both default columns show.
+# Each has a name, visibility, policy, status, and extras.
 SAMPLE_FORKS = (
     ("private-behind", "private", "monitor", "behind", {"behind_by": 4}),
+    ("private-behind-too", "private", "monitor", "behind", {"behind_by": 1}),
     ("private-unavailable", "private", "monitor", "unavailable",
      {"reason": "upstream comparison unavailable (GitHub 404: repository, branch, "
                 "or access missing); verify both branches and App access"}),
+    ("private-diverged", "private", "monitor", "diverged", {"ahead_by": 1, "behind_by": 6}),
     ("held-for-review", "public", "auto-sync", "needs-review",
      {"behind_by": 7, "reason": "fork held for review: upstream changes .github/workflows/"}),
+    ("unrelated-fork", "public", "monitor", "unrelated",
+     {"reason": "upstream and fork branches have no common ancestor"}),
     ("diverged-fork", "public", "monitor", "diverged", {"ahead_by": 2, "behind_by": 9}),
+    ("another-diverged-fork", "public", "monitor", "diverged", {"ahead_by": 1, "behind_by": 30}),
     ("behind-fork", "public", "monitor", "behind", {"behind_by": 12}),
+    ("another-behind-fork", "public", "monitor", "behind", {"behind_by": 1}),
     ("ahead-fork", "public", "monitor", "ahead", {"ahead_by": 3}),
+    ("another-ahead-fork", "public", "monitor", "ahead", {"ahead_by": 8}),
     ("synced-fork", "public", "auto-sync", "synced", {"workflow_changes": "allow"}),
+    ("another-synced-fork", "public", "auto-sync", "synced", {}),
     ("private-current", "private", "monitor", "identical", {}),
+    ("private-current-too", "private", "monitor", "identical", {}),
     ("current-fork", "public", "auto-sync", "identical", {}),
+    ("another-current-fork", "public", "monitor", "identical", {}),
     ("ignored-fork", "public", "ignore", "ignored", {"reason": "archived"}),
+    ("another-ignored-fork", "public", "ignore", "ignored", {}),
 )
 PAGE = """<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Dashboard preview</title>

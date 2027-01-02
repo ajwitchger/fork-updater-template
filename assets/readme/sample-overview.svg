@@ -5,28 +5,28 @@
 <text x="24" y="74" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Automatically discovered · guarded fast-forward synchronization</text>
 <rect x="24" y="98" width="252" height="140" rx="12" fill="#172337" stroke="#334155"/>
 <text x="40" y="128" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Discovered forks</text>
-<text x="40" y="168" font-size="32" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">10</text>
-<text x="40" y="196" font-size="16" fill="#a78bfa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">6 monitoring</text>
-<text x="40" y="220" font-size="16" fill="#94a3b8" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">2 other</text>
+<text x="40" y="168" font-size="32" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">20</text>
+<text x="40" y="196" font-size="16" fill="#a78bfa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">14 monitoring</text>
+<text x="40" y="220" font-size="16" fill="#94a3b8" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">4 other</text>
 <rect x="294" y="98" width="252" height="140" rx="12" fill="#172337" stroke="#334155"/>
 <text x="310" y="128" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Public</text>
-<text x="310" y="168" font-size="32" fill="#38bdf8" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">7</text>
-<text x="310" y="196" font-size="16" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">1 behind</text>
-<text x="310" y="220" font-size="16" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">2 up to date</text>
+<text x="310" y="168" font-size="32" fill="#38bdf8" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">14</text>
+<text x="310" y="196" font-size="16" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">2 behind</text>
+<text x="310" y="220" font-size="16" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">4 up to date</text>
 <rect x="564" y="98" width="252" height="140" rx="12" fill="#172337" stroke="#334155"/>
 <text x="580" y="128" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Private</text>
-<text x="580" y="168" font-size="32" fill="#a78bfa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">3</text>
-<text x="580" y="196" font-size="16" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">1 behind</text>
-<text x="580" y="220" font-size="16" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">1 needs check</text>
+<text x="580" y="168" font-size="32" fill="#a78bfa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">6</text>
+<text x="580" y="196" font-size="16" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">2 behind</text>
+<text x="580" y="220" font-size="16" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">2 needs check</text>
 <rect x="24" y="256" width="252" height="92" rx="12" fill="#172337" stroke="#334155"/>
 <text x="40" y="286" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Synced on last run</text>
-<text x="40" y="326" font-size="32" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">1</text>
+<text x="40" y="326" font-size="32" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">2</text>
 <rect x="294" y="256" width="252" height="92" rx="12" fill="#172337" stroke="#334155"/>
 <text x="310" y="286" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Sync: blocked/error</text>
 <text x="310" y="326" font-size="32" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">0</text>
 <rect x="564" y="256" width="252" height="92" rx="12" fill="#172337" stroke="#334155"/>
 <text x="580" y="286" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor: review</text>
-<text x="580" y="326" font-size="32" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">2</text>
+<text x="580" y="326" font-size="32" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">3</text>
 <text x="24" y="384" font-size="16" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor: 2026-01-01 02:23 UTC</text>
 <text x="24" y="408" font-size="16" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Sync: 2026-01-01 02:43 UTC</text>
 <text x="816" y="408" font-size="16" fill="#34d399" font-weight="600" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Last sync job: SUCCESS</text>
