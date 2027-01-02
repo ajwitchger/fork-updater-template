@@ -170,7 +170,7 @@ Keep the description out of the squash message when you merge. Release Please re
 
 To release a specific version, open **Actions > Release Please > Run workflow** on `main` and enter a version higher than the current one, such as `2.0.0`. The run adds an empty commit to `main` that requests the version, then publishes it the same way. Only the repository owner can do this. The job skips for anyone else.
 
-If a release run fails, re-run it. It picks up where it stopped.
+If another pull request merges while a release is being prepared, the next run releases both. If a release run fails, re-run it. It picks up where it stopped.
 
 The template needs two repository settings:
 

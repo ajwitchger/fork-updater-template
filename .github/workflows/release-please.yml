@@ -16,6 +16,8 @@ permissions:
 concurrency:
   group: fork-updater-release
   cancel-in-progress: false
+  # Keep every waiting run, so a later merge can't cancel a manual release.
+  queue: max
 
 jobs:
   release:
@@ -64,6 +66,15 @@ jobs:
             -f tree="$tree" -f "parents[]=$head")"
           gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$commit" --silent
           echo "requested=true" >> "$GITHUB_OUTPUT"
+      - name: Record the latest commit on main
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Open or update the release pull request
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
@@ -75,6 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REQUESTED: ${{ steps.request.outputs.requested }}
+          MAIN_SHA: ${{ steps.main.outputs.sha }}
         # A fork can use the same branch name, so only accept this repository's branch.
         run: |
           set -euo pipefail
@@ -90,8 +102,20 @@ jobs:
             exit 0
           fi
           read -r number head <<< "$pr"
+          # Anything merged since would ship in this release but never be counted.
+          latest="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$latest" != "$MAIN_SHA" ]]; then
+            echo "::notice::main has newer changes. The run they started will publish this release."
+            exit 0
+          fi
           gh pr merge "$number" --squash --match-head-commit "$head"
           echo "merged=true" >> "$GITHUB_OUTPUT"
+          # A merge can still land between the check and the merge above. Publish, but say so.
+          commit="$(gh pr view "$number" --json mergeCommit --jq .mergeCommit.oid || true)"
+          parent="$(gh api "repos/$GH_REPO/git/commits/$commit" --jq '.parents[0].sha' || true)"
+          if [[ "$parent" != "$MAIN_SHA" ]]; then
+            echo "::warning::Couldn't confirm that the release notes cover every change. Compare this release with the previous one."
+          fi
       # GITHUB_TOKEN merges don't start another run, so publish the release here.
       - name: Publish the release
         id: publish
