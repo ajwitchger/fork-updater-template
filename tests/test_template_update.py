@@ -375,6 +375,17 @@ class RenderTests(unittest.TestCase):
         self.assertIn("not squash or rebase", body)
         self.assertIn(f"`merge_base` set to `{self.SHA}`", body)
 
+    def test_pr_body_shows_the_version_change(self):
+        def body(old, new):
+            return render_pr_body(
+                UpdateResult("ready", self.SHA, "history", (), self.BASE), template=TEMPLATE,
+                server_url="https://github.com", old_version=old, new_version=new)
+        link = f"([changelog](https://github.com/{TEMPLATE}/blob/{self.SHA}/CHANGELOG.md))"
+        self.assertIn(f"Template version: 1.0.0 → 1.1.0 {link}", body("1.0.0", "1.1.0"))
+        self.assertIn(f"Template version: 1.1.0 {link}", body("1.1.0", "1.1.0"))
+        self.assertIn(f"Template version: 1.0.0 {link}", body("", "1.0.0"))
+        self.assertNotIn("Template version", body("", ""))
+
 
 class MainTests(RepoCase):
     def setUp(self):
@@ -418,6 +429,18 @@ class MainTests(RepoCase):
         self.assertEqual(outputs["template_sha"], git(self.template, "rev-parse", "HEAD"))
         self.assertIn("merge this pull request yourself", self.body.read_text(encoding="utf-8"))
         self.assertIn("Prepared branch", self.summary.read_text(encoding="utf-8"))
+
+    def test_pr_body_reads_released_versions(self):
+        for version, expected in (("0.0.0", None), ("[x](y)", None),
+                                  ("1.0.0", "Template version: 1.0.0 (")):
+            with self.subTest(version=version):
+                self.edit(self.template, {"version.txt": f"{version}\n"})
+                self.assertEqual(self.run_main()[0], 0)
+                body = self.body.read_text(encoding="utf-8")
+                if expected:
+                    self.assertIn(expected, body)
+                else:
+                    self.assertNotIn("Template version", body)
 
     def test_up_to_date_writes_no_pr_body(self):
         self.edit(self.template, {"repositories.yml": "forks: [theirs]\n"})

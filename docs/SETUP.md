@@ -235,13 +235,15 @@ Actions check.
 
 ## 11. Update from the template
 
-When the template improves, pull the changes into your copy:
+When the template improves, pull the changes into your copy. Each run takes the
+latest commit on the template's `main`, which can be newer than its last release.
 
 1. Open **Actions**, choose **Update from template**, then **Run workflow** on
    `main`. Leave **template** empty. The template must be a public
    repository; the workflow fetches it without credentials.
-2. It opens or updates a pull request from the `template-update` branch. Review
-   it and merge it yourself with **Create a merge commit**, not squash or
+2. It opens or updates a pull request from the `template-update` branch, showing
+   the template version and a link to its changelog once the template has a
+   release. Review it and merge it yourself with **Create a merge commit**, not squash or
    rebase. The merge commit is how the next update knows where this one left
    off. Nothing merges automatically. Workflow changes from the template run
    on the `template-update` branch before you merge, so you are trusting the

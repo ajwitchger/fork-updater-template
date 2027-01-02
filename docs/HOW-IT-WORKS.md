@@ -148,3 +148,33 @@ To go beyond these settings, edit the code: `inventory.py` holds the data, `dash
 Private repository names and statuses appear in the monitor artifact, so keep access to your reports restricted. Missing App access causes incomplete private discovery or an explicit per-repository warning, never an automatic private sync. The workflow makes no in-run retries.
 
 Notifications, a persistent retry queue, and automatic conflict resolution are out of scope. The scheduled and manual sync paths make no in-run retries or implicit history changes.
+
+## Releases
+
+The template publishes its own releases with [Release Please](https://github.com/googleapis/release-please). Copies inherit the workflow but skip it, so your copy never publishes a release.
+
+After each merge to `main`, the workflow works out the next version. If there is one, it opens a release pull request, merges it, and publishes the `vX.Y.Z` tag and GitHub release, with no second review.
+
+Pull requests are squash-merged with only the title as the commit message, so the title decides the next version:
+
+| Title starts with | Release |
+| --- | --- |
+| `fix:`, `perf:`, `revert:` | Patch, such as 1.0.0 to 1.0.1 |
+| `feat:` | Minor, such as 1.0.0 to 1.1.0 |
+| Any type with `!`, such as `feat!:` | Major, such as 1.0.0 to 2.0.0 |
+| `docs:`, `style:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | None |
+
+A title that doesn't follow this format, such as `Add a setting`, still merges, but is left out of releases and the changelog.
+
+Keep the description out of the squash message when you merge. Release Please reads the whole commit message, so wording such as `BREAKING CHANGE:` in a description could change the version.
+
+To release a specific version, open **Actions > Release Please > Run workflow** on `main` and enter a version higher than the current one, such as `2.0.0`. The run adds an empty commit to `main` that requests the version, then publishes it the same way. Only the repository owner can do this. The job skips for anyone else.
+
+If another pull request merges while a release is being prepared, the next run releases both. If a release run fails, re-run it. It picks up where it stopped.
+
+The template needs two repository settings:
+
+- **Settings > General > Pull Requests > Allow squash merging:** set the default commit message to **Pull request title**.
+- **Settings > Actions > General:** turn on **Allow GitHub Actions to create and approve pull requests**.
+
+Release Please updates `version.txt` and `CHANGELOG.md`, so don't edit them by hand. The version in `pyproject.toml` is separate and isn't updated.
