@@ -160,9 +160,9 @@ class DrawingTests(unittest.TestCase):
         settings = parse_settings(
             "inventory:\n  sections: [up_to_date, behind]\n  labels:\n    behind: Updates\n")
         found = texts(render_inventory(sample_inventory(), settings))
-        self.assertLess(found.index("UP TO DATE  ·  1"), found.index("Updates  ·  1"))
-        self.assertNotIn("REVIEW REQUIRED  ·  1", found)
-        self.assertTrue(any("8 not shown" in line for line in found))
+        self.assertLess(found.index("UP TO DATE  ·  2"), found.index("Updates  ·  2"))
+        self.assertNotIn("REVIEW REQUIRED  ·  2", found)
+        self.assertTrue(any("16 not shown" in line for line in found))
         self.assertFalse(any("not shown" in line
                              for line in texts(render_inventory(sample_inventory()))))
 
@@ -176,10 +176,17 @@ class DrawingTests(unittest.TestCase):
         self.assertNotIn("Awaiting", image)
         self.assertIn("Awaiting", render_inventory(empty_inventory(OWNER), settings))
 
-    def test_sample_fills_every_section(self):
+    def test_sample_fills_both_columns_of_every_section(self):
         found = texts(render_inventory(sample_inventory()))
         for label in SECTION_LABELS.values():
-            self.assertIn(f"{label}  ·  1", found)
+            self.assertIn(f"{label}  ·  2", found)
+        self.assertEqual(DEFAULT_SETTINGS.inventory.columns, 2)
+
+    def test_published_sample_images_match_the_sample(self):
+        # Redraw them with: python -m fork_updater.dashboard_preview --sample
+        for name, render in (("overview", render_overview), ("inventory", render_inventory)):
+            image = ROOT / f"assets/readme/sample-{name}.svg"
+            self.assertEqual(image.read_text(encoding="utf-8"), render(sample_inventory()), name)
 
     def test_layout_stays_inside_boxes_at_extreme_sizes(self):
         long = "Several words that need more than one line " * 4

@@ -1,58 +1,100 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 1430" width="840" height="1430" role="img" aria-label="Fork Inventory">
-<rect width="840" height="1430" rx="18" fill="#0b1220"/>
-<rect x="1" y="1" width="838" height="1428" rx="17" fill="none" stroke="#334155"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 1454" width="840" height="1454" role="img" aria-label="Fork Inventory">
+<rect width="840" height="1454" rx="18" fill="#0b1220"/>
+<rect x="1" y="1" width="838" height="1452" rx="17" fill="none" stroke="#334155"/>
 <text x="24" y="44" font-size="24" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Fork Inventory</text>
-<text x="24" y="74" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">10 repositories · last monitor: 2026-01-01 02:23 UTC</text>
-<text x="24" y="122" font-size="20" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">PRIVATE / MANUAL SYNC  ·  1</text>
+<text x="24" y="74" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">20 repositories · last monitor: 2026-01-01 02:23 UTC</text>
+<text x="24" y="122" font-size="20" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">PRIVATE / MANUAL SYNC  ·  2</text>
 <rect x="24" y="138" width="390" height="68" rx="7" fill="#172337"/>
 <circle cx="42" cy="160" r="6" fill="#fbbf24"/>
 <text x="60" y="166" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-behind</text>
 <text x="60" y="190" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">4 behind</text>
-<text x="24" y="250" font-size="20" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">PRIVATE / NEEDS CHECK  ·  1</text>
+<rect x="426" y="138" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="160" r="6" fill="#fbbf24"/>
+<text x="462" y="166" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-behind-too</text>
+<text x="462" y="190" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">1 behind</text>
+<text x="24" y="250" font-size="20" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">PRIVATE / NEEDS CHECK  ·  2</text>
 <rect x="24" y="266" width="390" height="92" rx="7" fill="#172337"/>
 <circle cx="42" cy="288" r="6" fill="#fb923c"/>
-<text x="60" y="294" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-unavailable</text>
-<text x="60" y="318" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only</text>
-<text x="60" y="342" font-size="16" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Upstream not found or no access</text>
-<text x="24" y="402" font-size="20" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">REVIEW REQUIRED  ·  1</text>
-<rect x="24" y="418" width="390" height="92" rx="7" fill="#172337"/>
+<text x="60" y="294" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-diverged</text>
+<text x="60" y="318" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 1 ahead · 6 behind</text>
+<rect x="426" y="266" width="390" height="92" rx="7" fill="#172337"/>
+<circle cx="444" cy="288" r="6" fill="#fb923c"/>
+<text x="462" y="294" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-unavailable</text>
+<text x="462" y="318" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only</text>
+<text x="462" y="342" font-size="16" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Upstream not found or no access</text>
+<text x="24" y="402" font-size="20" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">REVIEW REQUIRED  ·  2</text>
+<rect x="24" y="418" width="390" height="116" rx="7" fill="#172337"/>
 <circle cx="42" cy="440" r="6" fill="#f472b6"/>
 <text x="60" y="446" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/held-for-review</text>
 <text x="60" y="470" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Auto-sync · 7 behind</text>
 <text x="60" y="494" font-size="16" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Held: upstream changes workflow files</text>
-<text x="24" y="554" font-size="20" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">DIVERGED / NEEDS REVIEW  ·  1</text>
-<rect x="24" y="570" width="390" height="68" rx="7" fill="#172337"/>
-<circle cx="42" cy="592" r="6" fill="#fb923c"/>
-<text x="60" y="598" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/diverged-fork</text>
-<text x="60" y="622" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 2 ahead · 9 behind</text>
-<text x="24" y="682" font-size="20" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">BEHIND UPSTREAM  ·  1</text>
-<rect x="24" y="698" width="390" height="68" rx="7" fill="#172337"/>
-<circle cx="42" cy="720" r="6" fill="#fbbf24"/>
-<text x="60" y="726" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/behind-fork</text>
-<text x="60" y="750" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 12 commits</text>
-<text x="24" y="810" font-size="20" fill="#60a5fa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">AHEAD / LOCAL CHANGES  ·  1</text>
-<rect x="24" y="826" width="390" height="68" rx="7" fill="#172337"/>
-<circle cx="42" cy="848" r="6" fill="#60a5fa"/>
-<text x="60" y="854" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/ahead-fork</text>
-<text x="60" y="878" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 3 commits</text>
-<text x="24" y="938" font-size="20" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">RECENTLY SYNCHRONIZED  ·  1</text>
-<rect x="24" y="954" width="390" height="68" rx="7" fill="#172337"/>
-<circle cx="42" cy="976" r="6" fill="#34d399"/>
-<text x="60" y="982" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/synced-fork<tspan dx="7" fill="#fbbf24">★<title>workflow changes allowed</title></tspan></text>
-<text x="60" y="1006" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Auto-sync</text>
-<text x="24" y="1066" font-size="20" fill="#a78bfa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">PRIVATE / MONITOR ONLY  ·  1</text>
-<rect x="24" y="1082" width="390" height="68" rx="7" fill="#172337"/>
-<circle cx="42" cy="1104" r="6" fill="#34d399"/>
-<text x="60" y="1110" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-current</text>
-<text x="60" y="1134" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Up to date</text>
-<text x="24" y="1194" font-size="20" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">UP TO DATE  ·  1</text>
-<rect x="24" y="1210" width="390" height="68" rx="7" fill="#172337"/>
-<circle cx="42" cy="1232" r="6" fill="#34d399"/>
-<text x="60" y="1238" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/current-fork</text>
-<text x="60" y="1262" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Auto-sync</text>
-<text x="24" y="1322" font-size="20" fill="#94a3b8" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">OTHER / MONITORING  ·  1</text>
-<rect x="24" y="1338" width="390" height="68" rx="7" fill="#172337"/>
-<circle cx="42" cy="1360" r="6" fill="#94a3b8"/>
-<text x="60" y="1366" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/ignored-fork</text>
-<text x="60" y="1390" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Ignored · archived</text>
+<rect x="426" y="418" width="390" height="116" rx="7" fill="#172337"/>
+<circle cx="444" cy="440" r="6" fill="#fb923c"/>
+<text x="462" y="446" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/unrelated-fork</text>
+<text x="462" y="470" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only</text>
+<text x="462" y="494" font-size="16" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Unrelated: upstream and fork branches</text>
+<text x="462" y="518" font-size="16" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">have no common ancestor</text>
+<text x="24" y="578" font-size="20" fill="#fb923c" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">DIVERGED / NEEDS REVIEW  ·  2</text>
+<rect x="24" y="594" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="42" cy="616" r="6" fill="#fb923c"/>
+<text x="60" y="622" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/another-diverged-fork</text>
+<text x="60" y="646" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 1 ahead · 30 behind</text>
+<rect x="426" y="594" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="616" r="6" fill="#fb923c"/>
+<text x="462" y="622" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/diverged-fork</text>
+<text x="462" y="646" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 2 ahead · 9 behind</text>
+<text x="24" y="706" font-size="20" fill="#fbbf24" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">BEHIND UPSTREAM  ·  2</text>
+<rect x="24" y="722" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="42" cy="744" r="6" fill="#fbbf24"/>
+<text x="60" y="750" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/another-behind-fork</text>
+<text x="60" y="774" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 1 commit</text>
+<rect x="426" y="722" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="744" r="6" fill="#fbbf24"/>
+<text x="462" y="750" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/behind-fork</text>
+<text x="462" y="774" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 12 commits</text>
+<text x="24" y="834" font-size="20" fill="#60a5fa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">AHEAD / LOCAL CHANGES  ·  2</text>
+<rect x="24" y="850" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="42" cy="872" r="6" fill="#60a5fa"/>
+<text x="60" y="878" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/ahead-fork</text>
+<text x="60" y="902" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 3 commits</text>
+<rect x="426" y="850" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="872" r="6" fill="#60a5fa"/>
+<text x="462" y="878" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/another-ahead-fork</text>
+<text x="462" y="902" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only · 8 commits</text>
+<text x="24" y="962" font-size="20" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">RECENTLY SYNCHRONIZED  ·  2</text>
+<rect x="24" y="978" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="42" cy="1000" r="6" fill="#34d399"/>
+<text x="60" y="1006" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/another-synced-fork</text>
+<text x="60" y="1030" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Auto-sync</text>
+<rect x="426" y="978" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="1000" r="6" fill="#34d399"/>
+<text x="462" y="1006" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/synced-fork<tspan dx="7" fill="#fbbf24">★<title>workflow changes allowed</title></tspan></text>
+<text x="462" y="1030" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Auto-sync</text>
+<text x="24" y="1090" font-size="20" fill="#a78bfa" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">PRIVATE / MONITOR ONLY  ·  2</text>
+<rect x="24" y="1106" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="42" cy="1128" r="6" fill="#34d399"/>
+<text x="60" y="1134" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-current</text>
+<text x="60" y="1158" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Up to date</text>
+<rect x="426" y="1106" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="1128" r="6" fill="#34d399"/>
+<text x="462" y="1134" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/private-current-too</text>
+<text x="462" y="1158" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Up to date</text>
+<text x="24" y="1218" font-size="20" fill="#34d399" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">UP TO DATE  ·  2</text>
+<rect x="24" y="1234" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="42" cy="1256" r="6" fill="#34d399"/>
+<text x="60" y="1262" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/another-current-fork</text>
+<text x="60" y="1286" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Monitor only</text>
+<rect x="426" y="1234" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="1256" r="6" fill="#34d399"/>
+<text x="462" y="1262" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/current-fork</text>
+<text x="462" y="1286" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Auto-sync</text>
+<text x="24" y="1346" font-size="20" fill="#94a3b8" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">OTHER / MONITORING  ·  2</text>
+<rect x="24" y="1362" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="42" cy="1384" r="6" fill="#94a3b8"/>
+<text x="60" y="1390" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/another-ignored-fork</text>
+<text x="60" y="1414" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Ignored</text>
+<rect x="426" y="1362" width="390" height="68" rx="7" fill="#172337"/>
+<circle cx="444" cy="1384" r="6" fill="#94a3b8"/>
+<text x="462" y="1390" font-size="16" fill="#e2e8f0" font-weight="600" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">example-user/ignored-fork</text>
+<text x="462" y="1414" font-size="16" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">Ignored · archived</text>
 </svg>
